@@ -2,7 +2,9 @@ import { rmSync } from 'node:fs';
 import type { Problem } from '#lib/constants.js';
 import { db, now } from '../db.js';
 import { getSetting, setSetting } from '../settings.js';
+import { phoneKey } from '../normalize.js';
 import { collectFacts, releaseBrowserSoon, shotPath } from './browser.js';
+import { bestEmail, type SiteContacts } from './contacts.js';
 import { evaluate, type SiteFacts } from './evaluate.js';
 import { pageSpeed } from './pagespeed.js';
 
@@ -65,6 +67,24 @@ function saveResult(id: number, facts: SiteFacts, year: number) {
 			 WHERE id = ?`
 		)
 		.run(score, JSON.stringify(problems), JSON.stringify(facts), facts.finalUrl, now(), id);
+	if (facts.contacts) fillContacts(id, facts.contacts);
+}
+
+/** Дописывает в лида контакты с сайта: пустые почту и телефон, новые соцсети. Введённое руками не трогает. */
+export function fillContacts(id: number, c: SiteContacts) {
+	const lead = db().prepare('SELECT email, phone, socials, website FROM leads WHERE id = ?').get(id) as
+		| { email: string; phone: string; socials: string; website: string }
+		| undefined;
+	if (!lead) return;
+	const email = lead.email || bestEmail(c.emails, lead.website);
+	const phone = lead.phone || c.phones[0] || '';
+	const have = new Set(lead.socials.toLowerCase().split(/\s+/).filter(Boolean).map((s) => s.replace(/\/+$/, '')));
+	const added = c.socials.filter((s) => !have.has(s.toLowerCase()));
+	const socials = [lead.socials.trim(), ...added].filter(Boolean).join(' ');
+	if (email === lead.email && phone === lead.phone && socials === lead.socials) return;
+	db()
+		.prepare('UPDATE leads SET email = ?, phone = ?, phone_key = ?, socials = ? WHERE id = ?')
+		.run(email, phone, phoneKey(phone), socials, id);
 }
 
 /** Пересчитывает баллы по сохранённым фактам — после правки правил оценки. Браузер не нужен. */

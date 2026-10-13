@@ -81,6 +81,9 @@ function doPost(e) {
 `;
 }
 
+/** Текст с «=» таблица посчитала бы формулой (в том числе чужой, с сайта) — апостроф делает его текстом. */
+export const sheetCell = (v: string | number) => (typeof v === 'string' && v.startsWith('=') ? "'" + v : String(v));
+
 /** Отправляет все лиды в таблицу. Возвращает число строк. */
 export async function syncSheets(base: string): Promise<number> {
 	const url = getSetting('sheets_url').trim();
@@ -91,7 +94,7 @@ export async function syncSheets(base: string): Promise<number> {
 	const r = await fetch(url, {
 		method: 'POST',
 		headers: { 'Content-Type': 'application/json' },
-		body: JSON.stringify({ secret: sheetsSecret(), header, rows: rows.map((r) => r.map(String)) }),
+		body: JSON.stringify({ secret: sheetsSecret(), header, rows: rows.map((r) => r.map(sheetCell)) }),
 		redirect: 'follow',
 		signal: AbortSignal.timeout(120_000)
 	});

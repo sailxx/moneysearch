@@ -1,10 +1,32 @@
 <script lang="ts">
+	import { enhance } from '$app/forms';
 	import { page } from '$app/state';
+	import { untrack } from 'svelte';
+	import { SvelteSet } from 'svelte/reactivity';
 	import { LEAD_STATUSES, SITE_STATUSES } from '#lib/constants.js';
 	import { dayLabel, daysFromToday } from '#lib/dates.js';
 	import type { PageProps } from './$types';
 
-	let { data }: PageProps = $props();
+	let { data, form }: PageProps = $props();
+
+	// Выбранные лиды на текущей странице — для массовых действий.
+	const selected = new SvelteSet<number>();
+	const allSelected = $derived(data.leads.length > 0 && data.leads.every((l) => selected.has(l.id)));
+	function toggleAll() {
+		if (allSelected) selected.clear();
+		else for (const l of data.leads) selected.add(l.id);
+	}
+	function toggle(id: number) {
+		if (selected.has(id)) selected.delete(id);
+		else selected.add(id);
+	}
+	// Ушли на другую страницу или сменили фильтры — выбор сбрасывается.
+	$effect(() => {
+		void page.url.search;
+		untrack(() => selected.clear());
+	});
+	let bulkStatus = $state('');
+	let bulkNext = $state('');
 
 	const pages = $derived(Math.max(1, Math.ceil(data.total / data.pageSize)));
 
@@ -92,6 +114,9 @@
 				<table>
 					<thead>
 						<tr>
+							<th class="pick">
+								<input type="checkbox" checked={allSelected} onchange={toggleAll} aria-label="Выбрать всех на странице" />
+							</th>
 							<th>Бизнес</th>
 							<th>Контакты</th>
 							<th>Сайт</th>
@@ -102,7 +127,10 @@
 					</thead>
 					<tbody>
 						{#each data.leads as l (l.id)}
-							<tr>
+							<tr class:picked={selected.has(l.id)}>
+								<td class="pick">
+									<input type="checkbox" checked={selected.has(l.id)} onchange={() => toggle(l.id)} aria-label="Выбрать {l.name}" />
+								</td>
 								<td>
 									<a class="name" href="/leads/{l.id}">{l.name}</a>
 									<div class="muted small">{[l.category, l.city, l.address].filter(Boolean).join(' · ')}</div>
@@ -138,6 +166,43 @@
 				</table>
 			</div>
 		</div>
+
+		{#if form && 'bulkDone' in form}<p class="notice">Готово: {form.bulkDone}</p>{/if}
+		{#if form && 'bulkError' in form}<p class="notice error">{form.bulkError}</p>{/if}
+
+		{#if selected.size}
+			<form
+				class="card bulk"
+				method="post"
+				action="?/bulk"
+				use:enhance={() =>
+					({ result, update }) => {
+						if (result.type === 'success') selected.clear();
+						return update();
+					}}
+			>
+				{#each [...selected] as id (id)}<input type="hidden" name="id" value={id} />{/each}
+				<strong>Выбрано: {selected.size}</strong>
+				<span class="group">
+					<select name="status" bind:value={bulkStatus} aria-label="Этап">
+						<option value="">Этап…</option>
+						{#each Object.entries(LEAD_STATUSES) as [k, v] (k)}<option value={k}>{v}</option>{/each}
+					</select>
+					<button class="secondary" name="op" value="status" disabled={!bulkStatus}>Сменить</button>
+				</span>
+				<span class="group">
+					<input type="date" name="next_contact" bind:value={bulkNext} aria-label="Дата контакта" />
+					<button class="secondary" name="op" value="next" disabled={!bulkNext}>Связаться</button>
+				</span>
+				<button class="secondary" name="op" value="recheck">Перепроверить сайты</button>
+				{#if data.filter.excluded}
+					<button class="secondary" name="op" value="include">Вернуть в работу</button>
+				{:else}
+					<button class="secondary" name="op" value="exclude">Не наш клиент</button>
+				{/if}
+				<button type="button" class="link" onclick={() => selected.clear()}>Снять выбор</button>
+			</form>
+		{/if}
 
 		{#if pages > 1}
 			<nav class="pager">
@@ -187,6 +252,37 @@
 		font-size: 12px;
 		line-height: 1.35;
 		margin-top: 2px;
+	}
+	.pick {
+		width: 1%;
+		padding-right: 0;
+	}
+	.pick input {
+		width: 18px;
+		height: 18px;
+		margin: 0;
+	}
+	tr.picked td {
+		background: var(--accent-soft);
+	}
+	.bulk {
+		position: sticky;
+		bottom: 12px;
+		z-index: 5;
+		display: flex;
+		flex-wrap: wrap;
+		gap: 10px 16px;
+		align-items: center;
+		padding: 12px 16px;
+		box-shadow: 0 6px 24px rgb(0 0 0 / 0.18);
+	}
+	.bulk .group {
+		display: flex;
+		gap: 6px;
+	}
+	.bulk select,
+	.bulk input[type='date'] {
+		width: auto;
 	}
 	.pager {
 		display: flex;

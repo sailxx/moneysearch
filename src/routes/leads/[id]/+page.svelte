@@ -170,6 +170,14 @@
 							</dd>
 							{#if f.generator}<dt>Платформа</dt><dd>{f.generator}</dd>{/if}
 							{#if f.title}<dt>Заголовок</dt><dd>{f.title}</dd>{/if}
+							{#if f.contacts && (f.contacts.emails.length || f.contacts.phones.length || f.contacts.socials.length)}
+								<dt>На сайте</dt>
+								<dd class="found">
+									{#each f.contacts.emails as e (e)}<a href="mailto:{e}">{e}</a>{/each}
+									{#each f.contacts.phones as p (p)}<a href="tel:{p.replace(/[^\d+]/g, '')}">{p}</a>{/each}
+									{#each f.contacts.socials as s (s)}<a href={s} target="_blank" rel="noreferrer noopener">{s.replace(/^https:\/\//, '')}</a>{/each}
+								</dd>
+							{/if}
 						</dl>
 					{/if}
 				</section>
@@ -441,6 +449,13 @@
 	.meta-list {
 		padding: 0 4px;
 		margin: 0;
+	}
+	.found {
+		display: flex;
+		flex-wrap: wrap;
+		gap: 2px 12px;
+		min-width: 0;
+		overflow-wrap: anywhere;
 	}
 	dt {
 		color: var(--muted);

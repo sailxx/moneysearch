@@ -10,6 +10,7 @@
 		{ href: '/today', label: 'Сегодня' },
 		{ href: '/', label: 'Поиск' },
 		{ href: '/leads', label: 'Лиды' },
+		{ href: '/deals', label: 'Сделки' },
 		{ href: '/import', label: 'Добавить' },
 		{ href: '/settings', label: 'Настройки' }
 	];
@@ -30,7 +31,10 @@
 			<nav>
 				{#each NAV as item (item.href)}
 					<a href={item.href} class:active={active(item.href)}
-						>{item.label}{#if item.href === '/today' && data.due}<span class="due">{data.due}</span>{/if}</a
+						>{item.label}{#if item.href === '/today' && data.due}<span class="due">{data.due}</span>{/if}{#if item.href === '/deals' && data.important}<span
+								class="dot"
+								title="Есть важное: {data.important}"
+							></span>{/if}</a
 					>
 				{/each}
 			</nav>
@@ -113,6 +117,15 @@
 		font-weight: 700;
 		line-height: 18px;
 		text-align: center;
+	}
+	.dot {
+		display: inline-block;
+		width: 8px;
+		height: 8px;
+		margin-left: 6px;
+		border-radius: 50%;
+		background: var(--danger);
+		vertical-align: 2px;
 	}
 	.user {
 		margin-left: auto;

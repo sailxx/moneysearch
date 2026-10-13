@@ -1,4 +1,5 @@
 import type { Problem } from '#lib/constants.js';
+import type { SiteContacts } from './contacts.js';
 
 /** Всё, что проверка узнала о сайте. Хранится в базе, чтобы пересчитывать баллы без повторного обхода. */
 export interface SiteFacts {
@@ -41,6 +42,8 @@ export interface SiteFacts {
 	psiPerformance: number | null;
 	/** Оценка внешнего вида локальным ИИ по скриншотам (если включён). */
 	aiDesign?: { score: number; verdict: string; notes: string[] } | null;
+	/** Почты, телефоны и соцсети с главной и страницы «Контакты». У старых проверок нет. */
+	contacts?: SiteContacts;
 }
 
 const SOCIAL_HOST =
@@ -86,6 +89,10 @@ export function copyrightYear(text: string, year: number): number | null {
 	return best;
 }
 
+const DEAD_DOMAIN = /домен не существует/;
+/** Ниже порога «плохой сайт»: не знаем, плох ли сайт, пока человек его не откроет. */
+const UNREACHABLE_POINTS = 10;
+
 /** Балл «плохости» 0–100 и список проблем, от самых весомых. Чистая функция. */
 export function evaluate(f: SiteFacts, year: number): { score: number; problems: Problem[] } {
 	const problems: Problem[] = [];
@@ -100,7 +107,14 @@ export function evaluate(f: SiteFacts, year: number): { score: number; problems:
 		return done();
 	}
 	if (f.status === null) {
-		add('down', 90, `Сайт не открывается${f.error ? ` (${f.error})` : ''}`);
+		// Домена нет — сайт точно мёртв. Таймаут или обрыв часто значат другое: российские сайты
+		// не пускают зарубежные адреса, а ПК выходит в сеть через VPN. Такие отмечаем «проверить вручную».
+		if (!f.error || DEAD_DOMAIN.test(f.error)) add('down', 90, `Сайт не открывается${f.error ? ` (${f.error})` : ''}`);
+		else add('unreachable', UNREACHABLE_POINTS, `Не открылся с этого ПК (${f.error}) — откройте сами: сайт может не пускать VPN`);
+		return done();
+	}
+	if (f.status === 403 || f.status === 451) {
+		add('unreachable', UNREACHABLE_POINTS, `Сайт ответил ${f.status} «доступ запрещён» — откройте сами: возможно, не пускает VPN`);
 		return done();
 	}
 	if (f.status >= 400) {
