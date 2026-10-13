@@ -14,8 +14,19 @@ export const SITE_STATUSES = {
 	pending: 'Ждёт проверки',
 	unknown: 'Сайт не указан',
 	none: 'Нет сайта',
-	checked: 'Проверен'
+	checked: 'Проверен',
+	error: 'Не удалось проверить'
 } as const;
+
+/** Балл, начиная с которого сайт считается плохим, если в настройках не задано иное. */
+export const DEFAULT_BAD_THRESHOLD = 40;
+
+/** Одна найденная проблема сайта. */
+export interface Problem {
+	code: string;
+	text: string;
+	points: number;
+}
 export type SiteStatus = keyof typeof SITE_STATUSES;
 
 export const SOURCES = {

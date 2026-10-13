@@ -1,4 +1,6 @@
+import { parseProblems } from '#lib/server/check/worker.js';
 import { facets, listLeads, PAGE_SIZE } from '#lib/server/leads.js';
+import { badThreshold } from '#lib/server/settings.js';
 import type { PageServerLoad } from './$types';
 
 export const load: PageServerLoad = ({ url }) => {
@@ -10,7 +12,15 @@ export const load: PageServerLoad = ({ url }) => {
 		status: p.get('status') || undefined,
 		site: p.get('site') || undefined,
 		search: Number(p.get('search')) || undefined,
-		page: Number(p.get('page')) || 1
+		page: Number(p.get('page')) || 1,
+		threshold: badThreshold()
 	};
-	return { ...listLeads(filter), filter, facets: facets(), pageSize: PAGE_SIZE };
+	const { leads, total } = listLeads(filter);
+	return {
+		leads: leads.map((l) => ({ ...l, problems: parseProblems(l.problems).slice(0, 3), site_facts: '' })),
+		total,
+		filter,
+		facets: facets(),
+		pageSize: PAGE_SIZE
+	};
 };

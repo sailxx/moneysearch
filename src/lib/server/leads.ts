@@ -22,10 +22,18 @@ export interface Lead {
 	status: LeadStatus;
 	site_status: SiteStatus;
 	score: number | null;
+	/** JSON-массив Problem. */
 	problems: string;
 	notes: string;
 	created_at: number;
 	updated_at: number;
+	checked_at: number | null;
+	site_final_url: string;
+	/** JSON SiteFacts. */
+	site_facts: string;
+	check_error: string;
+	check_attempts: number;
+	check_priority: number;
 }
 
 export interface LeadInput {
@@ -143,9 +151,11 @@ export interface LeadFilter {
 	city?: string;
 	category?: string;
 	status?: string;
-	site?: string; // with | without | <site_status>
+	site?: string; // with | without | bad | <site_status>
 	search?: number;
 	page?: number;
+	/** Порог для site = bad. */
+	threshold?: number;
 }
 
 export const PAGE_SIZE = 50;
@@ -165,6 +175,7 @@ function where(f: LeadFilter) {
 	if (f.status) conds.push('status = ?'), vals.push(f.status);
 	if (f.site === 'with') conds.push("website <> ''");
 	else if (f.site === 'without') conds.push("website = ''");
+	else if (f.site === 'bad') conds.push("site_status = 'checked' AND score >= ?"), vals.push(f.threshold ?? 40);
 	else if (f.site) conds.push('site_status = ?'), vals.push(f.site);
 	if (f.search) conds.push('search_id = ?'), vals.push(f.search);
 	return { sql: conds.length ? 'WHERE ' + conds.join(' AND ') : '', vals };
@@ -249,20 +260,35 @@ export function updateLead(id: number, p: LeadPatch) {
 			now(),
 			id
 		);
+	// Сайт сменился — старая оценка относится к другому сайту.
+	if (website !== lead.website) {
+		db()
+			.prepare(
+				"UPDATE leads SET score = NULL, problems = '[]', site_facts = '', site_final_url = '', checked_at = NULL, check_attempts = 0, check_priority = 1 WHERE id = ?"
+			)
+			.run(id);
+	}
 }
 
 export function deleteLead(id: number) {
 	db().prepare('DELETE FROM leads WHERE id = ?').run(id);
 }
 
-export function leadStats() {
+export function leadStats(threshold: number) {
 	return db()
 		.prepare(
 			`SELECT count(*) AS total,
 				sum(website <> '') AS with_site,
 				sum(site_status = 'pending') AS pending,
-				sum(status <> 'new') AS in_work
+				sum(status <> 'new') AS in_work,
+				sum(site_status = 'checked' AND score >= ?) AS bad
 			 FROM leads`
 		)
-		.get() as { total: number; with_site: number | null; pending: number | null; in_work: number | null };
+		.get(threshold) as {
+		total: number;
+		with_site: number | null;
+		pending: number | null;
+		in_work: number | null;
+		bad: number | null;
+	};
 }

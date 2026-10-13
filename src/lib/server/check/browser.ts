@@ -1,0 +1,271 @@
+import { mkdirSync } from 'node:fs';
+import { join } from 'node:path';
+import { chromium, devices, type Browser, type BrowserContext, type Page } from 'playwright';
+import { dataDir } from '../db.js';
+import { copyrightYear, detectStub, isSocialUrl, type SiteFacts } from './evaluate.js';
+
+const MOBILE = devices['Pixel 7'];
+const DESKTOP = { viewport: { width: 1366, height: 800 }, locale: 'ru-RU' };
+
+let browser: Browser | null = null;
+let uses = 0;
+let idleTimer: ReturnType<typeof setTimeout> | null = null;
+
+/** Один браузер на все проверки; перезапуск каждые 40 сайтов, закрытие после 2 минут простоя. */
+async function getBrowser(): Promise<Browser> {
+	if (idleTimer) clearTimeout(idleTimer);
+	if (browser && (uses >= 40 || !browser.isConnected())) {
+		await browser.close().catch(() => {});
+		browser = null;
+	}
+	if (!browser) {
+		browser = await chromium.launch();
+		uses = 0;
+	}
+	uses++;
+	return browser;
+}
+
+export function releaseBrowserSoon() {
+	if (idleTimer) clearTimeout(idleTimer);
+	idleTimer = setTimeout(async () => {
+		await browser?.close().catch(() => {});
+		browser = null;
+	}, 120_000);
+}
+
+export const shotsDir = () => join(dataDir(), 'shots');
+export const shotPath = (leadId: number, kind: 'mobile' | 'desktop') => join(shotsDir(), `${leadId}-${kind}.jpg`);
+
+const short = (msg: string) => {
+	const m = msg.match(/net::(ERR_[A-Z_]+)/);
+	if (m) return NET_ERRORS[m[1]] ?? m[1];
+	if (/timeout/i.test(msg)) return 'не загрузился за 30 секунд';
+	return msg.split('\n')[0].slice(0, 120);
+};
+
+const NET_ERRORS: Record<string, string> = {
+	ERR_NAME_NOT_RESOLVED: 'домен не существует или не настроен',
+	ERR_CONNECTION_REFUSED: 'сервер не принимает соединения',
+	ERR_CONNECTION_TIMED_OUT: 'сервер не отвечает',
+	ERR_CONNECTION_RESET: 'сервер оборвал соединение',
+	ERR_CONNECTION_CLOSED: 'сервер закрыл соединение',
+	ERR_ADDRESS_UNREACHABLE: 'сервер недоступен',
+	ERR_TOO_MANY_REDIRECTS: 'бесконечные перенаправления',
+	ERR_EMPTY_RESPONSE: 'сервер вернул пустой ответ',
+	ERR_SSL_PROTOCOL_ERROR: 'ошибка SSL',
+	ERR_TIMED_OUT: 'сервер не отвечает'
+};
+
+const isCertError = (msg: string) => /ERR_CERT_|ERR_SSL_|SSL_ERROR/i.test(msg);
+
+function emptyFacts(url: string): SiteFacts {
+	return {
+		url,
+		finalUrl: url,
+		socialOnly: false,
+		status: null,
+		error: null,
+		sslError: false,
+		loadMs: null,
+		bytes: 0,
+		requests: 0,
+		jsErrors: 0,
+		brokenImages: 0,
+		title: '',
+		hasDescription: false,
+		hasH1: false,
+		hasViewport: false,
+		horizontalScroll: false,
+		smallTextShare: 0,
+		hasTelLink: false,
+		hasForm: false,
+		hasCta: false,
+		hasMessenger: false,
+		copyrightYear: null,
+		generator: '',
+		jquery: '',
+		oldTech: [],
+		tableLayout: false,
+		oldDoctype: false,
+		stub: null,
+		textLength: 0,
+		psiPerformance: null
+	};
+}
+
+/** Открывает страницу; при ошибке сертификата повторяет, не проверяя его. */
+async function openPage(
+	b: Browser,
+	options: object,
+	url: string
+): Promise<{
+	ctx: BrowserContext;
+	page: Page;
+	status: number | null;
+	loadMs: number | null;
+	sslError: boolean;
+	jsErrors: () => number;
+}> {
+	let sslError = false;
+	for (;;) {
+		const ctx = await b.newContext({ ...options, ignoreHTTPSErrors: sslError, locale: 'ru-RU' });
+		const page = await ctx.newPage();
+		let jsErrors = 0;
+		page.on('pageerror', () => jsErrors++);
+		const started = Date.now();
+		try {
+			const resp = await page.goto(url, { waitUntil: 'domcontentloaded', timeout: 30_000 });
+			let loadMs: number | null = null;
+			try {
+				await page.waitForLoadState('load', { timeout: 20_000 });
+				loadMs = Date.now() - started;
+			} catch {
+				/* не дождались load — значит, очень медленный */
+			}
+			await page.waitForLoadState('networkidle', { timeout: 3_000 }).catch(() => {});
+			return { ctx, page, status: resp?.status() ?? null, loadMs, sslError, jsErrors: () => jsErrors };
+		} catch (e) {
+			await ctx.close().catch(() => {});
+			if (!sslError && isCertError((e as Error).message)) {
+				sslError = true;
+				continue;
+			}
+			throw e;
+		}
+	}
+}
+
+/** Обходит главную как посетитель с телефона, затем делает скриншот с компьютера. */
+export async function collectFacts(url: string, leadId: number, year: number): Promise<SiteFacts> {
+	const facts = emptyFacts(url);
+	if (isSocialUrl(url)) {
+		facts.socialOnly = true;
+		return facts;
+	}
+
+	const b = await getBrowser();
+	mkdirSync(shotsDir(), { recursive: true });
+
+	let opened;
+	try {
+		opened = await openPage(b, MOBILE, url);
+	} catch (e) {
+		facts.error = short((e as Error).message);
+		// По https не открылся — пробуем http: бывает, что сертификата нет вовсе или его режет сеть.
+		if (!url.startsWith('https:')) return facts;
+		try {
+			opened = await openPage(b, MOBILE, url.replace(/^https:/, 'http:'));
+			facts.error = null;
+		} catch {
+			return facts;
+		}
+	}
+	const { ctx, page } = opened;
+	try {
+		facts.status = opened.status;
+		facts.loadMs = opened.loadMs;
+		facts.sslError = opened.sslError;
+		facts.finalUrl = page.url();
+
+		const info = await page.evaluate(() => {
+			const d = document;
+			const text = (d.body?.innerText ?? '').replace(/\s+/g, ' ').trim();
+			const html = d.documentElement.outerHTML.slice(0, 400_000);
+
+			// Доля текста мельче 12px среди видимых текстовых элементов.
+			let small = 0;
+			let total = 0;
+			for (const el of Array.from(d.body?.querySelectorAll('p, li, a, span, td, div') ?? []).slice(0, 1500)) {
+				const own = Array.from(el.childNodes).some((n) => n.nodeType === 3 && (n.textContent ?? '').trim().length > 3);
+				if (!own) continue;
+				const cs = getComputedStyle(el);
+				if (cs.display === 'none' || cs.visibility === 'hidden') continue;
+				total++;
+				if (parseFloat(cs.fontSize) < 12) small++;
+			}
+
+			const res = performance.getEntriesByType('resource') as PerformanceResourceTiming[];
+			const nav = performance.getEntriesByType('navigation')[0] as PerformanceNavigationTiming | undefined;
+			const bytes = res.reduce((s, r) => s + (r.transferSize || r.encodedBodySize || 0), nav?.transferSize ?? 0);
+
+			const imgs = Array.from(d.images);
+			const ctaRe =
+				/запис(аться|ь)|заказ(ать|ть)|оставить заявку|отправить заявку|заявк|позвонить|перезвон|купить|в корзину|рассчитать|узнать (цену|стоимость)|получить|консультац|забронир|оформить|связаться/i;
+			const buttons = Array.from(d.querySelectorAll('button, a, input[type=submit], input[type=button]'));
+
+			const w = window as unknown as { jQuery?: { fn?: { jquery?: string } } };
+			const dt = d.doctype;
+			return {
+				title: d.title ?? '',
+				text: text.slice(0, 20000),
+				textLength: text.length,
+				hasDescription: !!d.querySelector('meta[name="description" i][content]:not([content=""])'),
+				hasH1: !!d.querySelector('h1'),
+				hasViewport: !!d.querySelector('meta[name="viewport" i]'),
+				horizontalScroll: d.documentElement.scrollWidth > window.innerWidth + 8,
+				smallTextShare: total ? small / total : 0,
+				hasTelLink: !!d.querySelector('a[href^="tel:" i]'),
+				hasForm: Array.from(d.querySelectorAll('form')).some(
+					(f) => f.querySelectorAll('input:not([type=hidden]), textarea').length >= 1 && !/search|поиск/i.test(f.outerHTML.slice(0, 300))
+				),
+				hasCta: buttons.some((el) => ctaRe.test((el as HTMLElement).innerText || (el as HTMLInputElement).value || '')),
+				hasMessenger: !!d.querySelector('a[href*="wa.me" i], a[href*="whatsapp" i], a[href*="t.me/" i], a[href*="viber" i]'),
+				generator: d.querySelector('meta[name="generator" i]')?.getAttribute('content') ?? '',
+				jquery: w.jQuery?.fn?.jquery ?? '',
+				oldTech: [
+					/\.swf\b|<embed[^>]+flash|application\/x-shockwave-flash/i.test(html) && 'Flash',
+					!!d.querySelector('frameset, frame') && 'фреймы',
+					!!d.querySelector('marquee, blink') && 'бегущая строка',
+					/\.ucoz\.|narod\.ru/i.test(html) && 'uCoz/Narod'
+				].filter(Boolean) as string[],
+				tableLayout:
+					Array.from(d.querySelectorAll('table')).some((t) => t.getBoundingClientRect().width > window.innerWidth * 0.9 && t.querySelectorAll('table, img').length > 3) ||
+					!!d.querySelector('font, center, td[bgcolor], body[bgcolor]'),
+				oldDoctype: !dt || !!dt.publicId,
+				requests: res.length + 1,
+				bytes,
+				brokenImages: imgs.filter((i) => i.complete && i.naturalWidth === 0 && !!i.currentSrc).length
+			};
+		});
+
+		facts.title = info.title;
+		facts.textLength = info.textLength;
+		facts.hasDescription = info.hasDescription;
+		facts.hasH1 = info.hasH1;
+		facts.hasViewport = info.hasViewport;
+		facts.horizontalScroll = info.horizontalScroll;
+		facts.smallTextShare = Math.round(info.smallTextShare * 100) / 100;
+		facts.hasTelLink = info.hasTelLink;
+		facts.hasForm = info.hasForm;
+		facts.hasCta = info.hasCta;
+		facts.hasMessenger = info.hasMessenger;
+		facts.generator = info.generator;
+		facts.jquery = info.jquery;
+		facts.oldTech = info.oldTech;
+		facts.tableLayout = info.tableLayout;
+		facts.oldDoctype = info.oldDoctype;
+		facts.requests = info.requests;
+		facts.bytes = info.bytes;
+		facts.brokenImages = info.brokenImages;
+		facts.copyrightYear = copyrightYear(info.text, year);
+		facts.stub = detectStub(info.title, info.text);
+		facts.jsErrors = opened.jsErrors();
+
+		await page.screenshot({ path: shotPath(leadId, 'mobile'), type: 'jpeg', quality: 70 }).catch(() => {});
+	} finally {
+		await ctx.close().catch(() => {});
+	}
+
+	// Скриншот с компьютера — только для живых сайтов.
+	if (facts.status !== null && facts.status < 400) {
+		try {
+			const desk = await openPage(b, DESKTOP, facts.finalUrl);
+			await desk.page.screenshot({ path: shotPath(leadId, 'desktop'), type: 'jpeg', quality: 70 }).catch(() => {});
+			await desk.ctx.close().catch(() => {});
+		} catch {
+			/* без скриншота с компьютера обойдёмся */
+		}
+	}
+	return facts;
+}

@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { enhance } from '$app/forms';
+	import { invalidateAll } from '$app/navigation';
 	import { page } from '$app/state';
 	import { LEAD_STATUSES, SITE_STATUSES, SOURCES } from '#lib/constants.js';
 	import type { PageProps } from './$types';
@@ -14,6 +15,15 @@
 		l.source === 'osm' && l.source_id ? `https://www.openstreetmap.org/${l.source_id}` : ''
 	);
 	const fmt = (t: number) => new Date(t).toLocaleString('ru-RU', { dateStyle: 'medium', timeStyle: 'short' });
+	const f = $derived(data.facts);
+	const scoreCls = (s: number) => (s >= data.threshold ? 'bad' : s >= data.threshold / 2 ? 'warn' : 'ok');
+
+	// Ждём результата проверки, если сайт в очереди.
+	$effect(() => {
+		if (l.site_status !== 'pending') return;
+		const t = setInterval(() => invalidateAll(), 4000);
+		return () => clearInterval(t);
+	});
 </script>
 
 <svelte:head><title>{l.name} — Moneysearch</title></svelte:head>
@@ -34,6 +44,80 @@
 			<p class="notice warn">Такой бизнес уже был в базе — открыл его. Пустые поля дополнены новыми данными.</p>
 		{/if}
 	</div>
+
+	{#if l.website}
+		<section class="card site">
+			<div class="site-head">
+				<div>
+					<h2>Сайт</h2>
+					<p class="small muted">
+						{#if l.site_status === 'checked' && l.checked_at}
+							Проверен {fmt(l.checked_at)}{f && f.finalUrl !== l.website ? ` · открылся как ${f.finalUrl}` : ''}
+						{:else if l.site_status === 'pending'}
+							В очереди на проверку{l.check_priority ? ' — следующим' : ''}…
+						{:else if l.site_status === 'error'}
+							Не удалось проверить: {l.check_error}
+						{/if}
+					</p>
+				</div>
+				{#if l.score !== null}
+					<div class="score big {scoreCls(l.score)}" title="Балл «плохости»: чем выше, тем хуже сайт">{l.score}</div>
+				{/if}
+				<form method="post" action="?/recheck" use:enhance>
+					<button class="secondary" disabled={l.site_status === 'pending'}>Перепроверить</button>
+				</form>
+			</div>
+
+			{#if data.problems.length}
+				<ul class="problems">
+					{#each data.problems as p (p.code + p.text)}
+						<li><span class="pts">+{p.points}</span>{p.text}</li>
+					{/each}
+				</ul>
+			{:else if l.site_status === 'checked'}
+				<p class="notice">Серьёзных проблем не нашлось — сайт в порядке.</p>
+			{/if}
+
+			{#if data.shots.mobile || data.shots.desktop}
+				<div class="shots">
+					{#if data.shots.mobile}
+						<figure class="phone">
+							<a href="/shots/{l.id}-mobile.jpg?v={l.checked_at}" target="_blank"
+								><img src="/shots/{l.id}-mobile.jpg?v={l.checked_at}" alt="Сайт на телефоне" loading="lazy" /></a
+							>
+							<figcaption>Телефон</figcaption>
+						</figure>
+					{/if}
+					{#if data.shots.desktop}
+						<figure class="desktop">
+							<a href="/shots/{l.id}-desktop.jpg?v={l.checked_at}" target="_blank"
+								><img src="/shots/{l.id}-desktop.jpg?v={l.checked_at}" alt="Сайт на компьютере" loading="lazy" /></a
+							>
+							<figcaption>Компьютер</figcaption>
+						</figure>
+					{/if}
+				</div>
+			{/if}
+
+			{#if f && f.status !== null && !f.socialOnly}
+				<dl class="small facts">
+					<dt>Загрузка</dt>
+					<dd>{f.loadMs === null ? 'дольше 20 с' : `${(f.loadMs / 1000).toFixed(1)} с`}</dd>
+					{#if f.psiPerformance !== null}<dt>PageSpeed</dt><dd>{f.psiPerformance} из 100</dd>{/if}
+					<dt>Вес</dt>
+					<dd>{(f.bytes / 1_000_000).toFixed(1)} МБ, {f.requests} запросов</dd>
+					<dt>Заявки</dt>
+					<dd>
+						{[f.hasForm && 'форма', f.hasCta && 'кнопка действия', f.hasTelLink && 'телефон по нажатию', f.hasMessenger && 'мессенджер']
+							.filter(Boolean)
+							.join(', ') || 'ничего'}
+					</dd>
+					{#if f.generator}<dt>Платформа</dt><dd>{f.generator}</dd>{/if}
+					{#if f.title}<dt>Заголовок</dt><dd>{f.title}</dd>{/if}
+				</dl>
+			{/if}
+		</section>
+	{/if}
 
 	<form
 		class="grid"
@@ -104,6 +188,77 @@
 		gap: 16px;
 		flex-wrap: wrap;
 		margin: 4px 0 0;
+	}
+	.site-head {
+		display: flex;
+		gap: 16px;
+		align-items: center;
+		flex-wrap: wrap;
+	}
+	.site-head > div:first-child {
+		flex: 1 1 240px;
+	}
+	.site-head h2 {
+		margin-bottom: 2px;
+	}
+	.site-head p {
+		margin: 0;
+	}
+	.score.big {
+		font-size: 26px;
+		height: 52px;
+		min-width: 64px;
+		border-radius: 12px;
+	}
+	.problems {
+		list-style: none;
+		padding: 0;
+		margin: 16px 0 0;
+		display: grid;
+		gap: 6px;
+	}
+	.problems li {
+		display: flex;
+		gap: 10px;
+		align-items: baseline;
+	}
+	.pts {
+		flex: none;
+		min-width: 38px;
+		font-size: 12px;
+		font-weight: 700;
+		color: var(--danger);
+		font-variant-numeric: tabular-nums;
+	}
+	.shots {
+		display: flex;
+		gap: 16px;
+		margin-top: 16px;
+		align-items: flex-start;
+		overflow-x: auto;
+	}
+	figure {
+		margin: 0;
+	}
+	figure img {
+		display: block;
+		border: 1px solid var(--border);
+		border-radius: 8px;
+		background: var(--surface-2);
+	}
+	.phone img {
+		width: 160px;
+	}
+	.desktop img {
+		width: min(480px, 70vw);
+	}
+	figcaption {
+		font-size: 12px;
+		color: var(--muted);
+		margin-top: 4px;
+	}
+	.facts {
+		margin-top: 16px;
 	}
 	.grid {
 		display: grid;

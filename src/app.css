@@ -237,3 +237,28 @@ tbody tr:hover {
 .grow {
 	flex: 1 1 200px;
 }
+
+/* Балл «плохости» сайта: чем выше, тем хуже. */
+.score {
+	display: inline-grid;
+	place-items: center;
+	min-width: 36px;
+	height: 28px;
+	padding: 0 8px;
+	border-radius: 8px;
+	font-weight: 700;
+	font-variant-numeric: tabular-nums;
+	background: var(--surface-2);
+}
+.score.bad {
+	background: var(--danger-soft);
+	color: var(--danger);
+}
+.score.warn {
+	background: var(--warn-soft);
+	color: var(--warn);
+}
+.score.ok {
+	background: var(--accent-soft);
+	color: var(--accent);
+}

@@ -1,4 +1,5 @@
 import { fail } from '@sveltejs/kit';
+import { DEFAULT_BAD_THRESHOLD } from '#lib/constants.js';
 import { redirectUri } from '#lib/server/auth.js';
 import { getSettings, setSetting, SETTING_KEYS } from '#lib/server/settings.js';
 import type { Actions, PageServerLoad } from './$types';
@@ -8,6 +9,7 @@ export const load: PageServerLoad = (event) => {
 	return {
 		settings: { ...s, google_client_secret: '' },
 		hasSecret: Boolean(s.google_client_secret),
+		defaultThreshold: DEFAULT_BAD_THRESHOLD,
 		redirectUri: redirectUri(event)
 	};
 };
@@ -30,7 +32,13 @@ export const actions: Actions = {
 			return fail(400, { error: `Нельзя убрать из списка свою почту ${locals.user.email}` });
 		}
 
+		const threshold = val('bad_threshold');
+		if (threshold && !(Number(threshold) >= 1 && Number(threshold) <= 100)) {
+			return fail(400, { error: 'Порог — число от 1 до 100' });
+		}
+
 		for (const k of SETTING_KEYS) {
+			if (k === 'checker_paused') continue; // управляется кнопкой на главной
 			if (k === 'google_client_secret' && !val(k)) continue; // пустое поле — оставить старый секрет
 			setSetting(k, val(k));
 		}

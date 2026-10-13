@@ -1,12 +1,15 @@
 import { fail } from '@sveltejs/kit';
 import { CATEGORIES, categoryById } from '#lib/categories.js';
+import { checkerStatus, requeueFailed, setPaused } from '#lib/server/check/worker.js';
 import { leadStats } from '#lib/server/leads.js';
 import { deleteSearch, listSearches, startSearch } from '#lib/server/search.js';
+import { badThreshold } from '#lib/server/settings.js';
 import type { Actions, PageServerLoad } from './$types';
 
 export const load: PageServerLoad = () => ({
 	searches: listSearches(),
-	stats: leadStats(),
+	stats: leadStats(badThreshold()),
+	checker: checkerStatus(),
 	categories: CATEGORIES.map(({ id, label }) => ({ id, label }))
 });
 
@@ -25,5 +28,8 @@ export const actions: Actions = {
 	delete: async ({ request }) => {
 		const id = Number((await request.formData()).get('id'));
 		if (id) deleteSearch(id);
-	}
+	},
+	pause: () => setPaused(true),
+	resume: () => setPaused(false),
+	retryFailed: () => requeueFailed()
 };

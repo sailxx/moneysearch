@@ -64,6 +64,17 @@ const MIGRATIONS = [
 	CREATE INDEX leads_city ON leads(city);
 	CREATE INDEX leads_status ON leads(status);
 	CREATE INDEX leads_search ON leads(search_id);
+	`,
+	`
+	ALTER TABLE leads ADD COLUMN checked_at INTEGER;
+	ALTER TABLE leads ADD COLUMN site_final_url TEXT NOT NULL DEFAULT '';
+	ALTER TABLE leads ADD COLUMN site_facts TEXT NOT NULL DEFAULT '';
+	ALTER TABLE leads ADD COLUMN check_error TEXT NOT NULL DEFAULT '';
+	ALTER TABLE leads ADD COLUMN check_attempts INTEGER NOT NULL DEFAULT 0;
+	ALTER TABLE leads ADD COLUMN check_priority INTEGER NOT NULL DEFAULT 0;
+	UPDATE leads SET problems = '[]' WHERE problems = '';
+	CREATE INDEX leads_queue ON leads(site_status, check_priority DESC, id);
+	CREATE INDEX leads_score ON leads(score);
 	`
 ];
 
@@ -84,12 +95,16 @@ export function migrate(db: DatabaseSync) {
 	}
 }
 
+const dbFile = () => resolve(process.env.MONEYSEARCH_DB ?? 'data/moneysearch.db');
+
+/** Папка с базой; рядом лежат скриншоты сайтов. */
+export const dataDir = () => dirname(dbFile());
+
 /** Общая база. Путь — MONEYSEARCH_DB или data/moneysearch.db в папке проекта. */
 export function db(): DatabaseSync {
 	if (!instance) {
-		const file = resolve(process.env.MONEYSEARCH_DB ?? 'data/moneysearch.db');
-		mkdirSync(dirname(file), { recursive: true });
-		instance = open(file);
+		mkdirSync(dataDir(), { recursive: true });
+		instance = open(dbFile());
 	}
 	return instance;
 }

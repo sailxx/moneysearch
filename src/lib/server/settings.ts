@@ -1,3 +1,4 @@
+import { DEFAULT_BAD_THRESHOLD } from '#lib/constants.js';
 import { db } from './db.js';
 
 /** Настройки, которые вводятся на странице «Настройки». */
@@ -5,7 +6,10 @@ export const SETTING_KEYS = [
 	'google_client_id',
 	'google_client_secret',
 	'allowed_email',
-	'public_url'
+	'public_url',
+	'pagespeed_key',
+	'bad_threshold',
+	'checker_paused'
 ] as const;
 export type SettingKey = (typeof SETTING_KEYS)[number];
 
@@ -21,6 +25,12 @@ export function getSettings(): Record<SettingKey, string> {
 	const rows = db().prepare('SELECT key, value FROM settings').all() as { key: string; value: string }[];
 	for (const r of rows) if (r.key in out) out[r.key as SettingKey] = r.value;
 	return out;
+}
+
+/** Порог «плохого» сайта из настроек. */
+export function badThreshold(): number {
+	const n = Number(getSetting('bad_threshold'));
+	return Number.isFinite(n) && n > 0 && n <= 100 ? n : DEFAULT_BAD_THRESHOLD;
 }
 
 export function setSetting(key: SettingKey, value: string) {

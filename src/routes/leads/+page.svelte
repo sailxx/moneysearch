@@ -13,7 +13,8 @@
 		return '?' + p;
 	}
 
-	const SITE_CLS: Record<string, string> = { pending: 'warn', none: 'bad', unknown: '', checked: 'ok' };
+	const SITE_CLS: Record<string, string> = { pending: 'warn', none: 'bad', unknown: '', checked: 'ok', error: '' };
+	const scoreCls = (s: number) => (s >= data.filter.threshold ? 'bad' : s >= data.filter.threshold / 2 ? 'warn' : 'ok');
 
 	const host = (url: string) => url.replace(/^https?:\/\/(www\.)?/, '').replace(/\/$/, '');
 	const submit = (e: Event) => (e.currentTarget as HTMLSelectElement).form?.requestSubmit();
@@ -49,6 +50,7 @@
 			Сайт
 			<select name="site" value={data.filter.site ?? ''} onchange={submit}>
 				<option value="">Все</option>
+				<option value="bad">Плохой сайт (балл от {data.filter.threshold})</option>
 				<option value="with">Есть сайт</option>
 				<option value="without">Сайта нет или не указан</option>
 				{#each Object.entries(SITE_STATUSES) as [k, v] (k)}<option value={k}>{v}</option>{/each}
@@ -74,6 +76,7 @@
 							<th>Бизнес</th>
 							<th>Контакты</th>
 							<th>Сайт</th>
+							<th>Балл</th>
 							<th>Этап</th>
 							<th>Источник</th>
 						</tr>
@@ -94,7 +97,15 @@
 									{#if l.website}
 										<div><a href={l.website} target="_blank" rel="noreferrer noopener">{host(l.website)}</a></div>
 									{/if}
-									<span class="badge {SITE_CLS[l.site_status]}">{SITE_STATUSES[l.site_status]}</span>
+									{#if l.site_status !== 'checked'}
+										<span class="badge {SITE_CLS[l.site_status]}">{SITE_STATUSES[l.site_status]}</span>
+									{/if}
+									{#each l.problems as p (p.code)}<div class="muted problem">{p.text}</div>{/each}
+								</td>
+								<td>
+									{#if l.score !== null}
+										<span class="score {scoreCls(l.score)}" title="Чем выше, тем хуже сайт">{l.score}</span>
+									{/if}
 								</td>
 								<td><span class="badge {l.status === 'new' ? '' : 'ok'}">{LEAD_STATUSES[l.status]}</span></td>
 								<td class="muted small">{SOURCES[l.source] ?? l.source}</td>
@@ -141,6 +152,11 @@
 	.name {
 		font-weight: 600;
 		color: var(--text);
+	}
+	.problem {
+		font-size: 12px;
+		line-height: 1.35;
+		margin-top: 2px;
 	}
 	.pager {
 		display: flex;

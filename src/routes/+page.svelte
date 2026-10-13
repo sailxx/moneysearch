@@ -9,13 +9,16 @@
 
 	const labelOf = (id: string | null) => data.categories.find((c) => c.id === id)?.label;
 	const running = $derived(data.searches.some((s) => s.status === 'queued' || s.status === 'running'));
+	const checking = $derived(!data.checker.paused && data.checker.queued > 0);
 
-	// Пока поиск идёт, обновляем список раз в 2 секунды.
+	// Пока идёт поиск или проверка сайтов, обновляем страницу.
 	$effect(() => {
-		if (!running) return;
-		const t = setInterval(() => invalidateAll(), 2000);
+		if (!running && !checking) return;
+		const t = setInterval(() => invalidateAll(), running ? 2000 : 5000);
 		return () => clearInterval(t);
 	});
+
+	const host = (url: string) => url.replace(/^https?:\/\/(www\.)?/, '').replace(/\/$/, '');
 
 	const STATUS = {
 		queued: { text: 'в очереди', cls: '' },
@@ -40,9 +43,39 @@
 	<div class="stats">
 		<a class="card stat" href="/leads"><b>{n(data.stats.total)}</b><span>всего лидов</span></a>
 		<a class="card stat" href="/leads?site=with"><b>{n(data.stats.with_site)}</b><span>с сайтом</span></a>
-		<a class="card stat" href="/leads?site=pending"><b>{n(data.stats.pending)}</b><span>ждут проверки сайта</span></a>
+		<a class="card stat bad" href="/leads?site=bad"><b>{n(data.stats.bad)}</b><span>с плохим сайтом</span></a>
 		<a class="card stat" href="/leads?status=contacted"><b>{n(data.stats.in_work)}</b><span>в работе</span></a>
 	</div>
+
+	<section class="card checker">
+		<div class="grow">
+			<h2>Проверка сайтов</h2>
+			<p class="small muted">
+				Проверено {data.checker.checked}, в очереди {data.checker.queued}{data.checker.failed
+					? `, не удалось ${data.checker.failed}`
+					: ''}.
+				{#if data.checker.paused}
+					<b>На паузе.</b>
+				{:else if data.checker.current}
+					Сейчас: <a href="/leads/{data.checker.current.id}">{data.checker.current.name}</a>
+					<span class="muted">({host(data.checker.current.website)})</span>
+				{:else if !data.checker.queued}
+					Все сайты проверены.
+				{/if}
+			</p>
+			{#if data.checker.lastError}<p class="small" style="color: var(--danger)">{data.checker.lastError}</p>{/if}
+		</div>
+		<div class="row">
+			{#if data.checker.failed}
+				<form method="post" action="?/retryFailed" use:enhance><button class="secondary">Повторить неудачные</button></form>
+			{/if}
+			{#if data.checker.paused}
+				<form method="post" action="?/resume" use:enhance><button>Продолжить</button></form>
+			{:else}
+				<form method="post" action="?/pause" use:enhance><button class="secondary">Пауза</button></form>
+			{/if}
+		</div>
+	</section>
 
 	<form
 		class="card"
@@ -147,6 +180,21 @@
 	.stat:hover {
 		text-decoration: none;
 		border-color: var(--accent);
+	}
+	.stat.bad b {
+		color: var(--danger);
+	}
+	.checker {
+		display: flex;
+		gap: 16px;
+		align-items: center;
+		flex-wrap: wrap;
+	}
+	.checker h2 {
+		margin-bottom: 4px;
+	}
+	.checker p {
+		margin: 0;
 	}
 	.stat b {
 		font-size: 26px;
