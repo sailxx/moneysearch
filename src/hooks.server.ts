@@ -1,6 +1,6 @@
 import { redirect } from '@sveltejs/kit';
 import type { Handle } from '@sveltejs/kit/hooks';
-import { getSession, isLocalRequest, SESSION_COOKIE } from '#lib/server/auth.js';
+import { getSession, isLocalRequest, SESSION_COOKIE, tailscaleUser } from '#lib/server/auth.js';
 import { startAiQueue } from '#lib/server/ai.js';
 import { startChecker } from '#lib/server/check/worker.js';
 import { startSheetsSync } from '#lib/server/export.js';
@@ -18,11 +18,14 @@ const PUBLIC = ['/login', '/auth/'];
 export const handle: Handle = async ({ event, resolve }) => {
 	const sid = event.cookies.get(SESSION_COOKIE);
 	const session = sid ? getSession(sid) : null;
+	const tailnet = session ? null : tailscaleUser(event);
 	event.locals.user = session
 		? { email: session.email, local: false }
-		: isLocalRequest(event)
-			? { email: '', local: true }
-			: null;
+		: tailnet
+			? { email: tailnet, local: false }
+			: isLocalRequest(event)
+				? { email: '', local: true }
+				: null;
 
 	const path = event.url.pathname;
 	if (!event.locals.user && !PUBLIC.some((p) => path === p || path.startsWith(p))) {

@@ -1,4 +1,4 @@
-# Автозапуск Moneysearch при входе в Windows (задача в Планировщике заданий, без окна).
+﻿# Автозапуск Moneysearch при входе в Windows (задача в Планировщике заданий, без окна).
 #   Включить:  powershell -ExecutionPolicy Bypass -File scripts\autostart.ps1
 #   Выключить: powershell -ExecutionPolicy Bypass -File scripts\autostart.ps1 -Remove
 # Журнал сервера: data\server.log
@@ -13,7 +13,7 @@ if ($Remove) {
 	return
 }
 
-$command = "Set-Location -LiteralPath '$project'; npm start *> 'data\server.log'"
+$command = "Set-Location -LiteralPath '$project'; npm start *>&1 | Out-File -FilePath 'data\server.log' -Encoding utf8"
 $action = New-ScheduledTaskAction -Execute 'powershell.exe' -Argument "-NoProfile -WindowStyle Hidden -ExecutionPolicy Bypass -Command `"$command`""
 $trigger = New-ScheduledTaskTrigger -AtLogOn -User $env:USERNAME
 $settings = New-ScheduledTaskSettingsSet -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries -ExecutionTimeLimit ([TimeSpan]::Zero) -RestartCount 3 -RestartInterval (New-TimeSpan -Minutes 1)

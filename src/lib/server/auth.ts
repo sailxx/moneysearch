@@ -21,7 +21,24 @@ export function isLocalRequest(event: RequestEvent): boolean {
 	} catch {
 		return false;
 	}
-	return ip === '127.0.0.1' || ip === '::1' || ip === '::ffff:127.0.0.1';
+	return isLoopback(ip);
+}
+
+const isLoopback = (ip: string) => ip === '127.0.0.1' || ip === '::1' || ip === '::ffff:127.0.0.1';
+
+/**
+ * Запрос с вашего устройства через `tailscale serve`: Tailscale сам подставляет логин владельца
+ * устройства в заголовок и вырезает его из чужих запросов. Сервер слушает только 127.0.0.1,
+ * поэтому подделать заголовок может лишь программа на этом же ПК — а ей и так открыт доступ.
+ */
+export function tailscaleUser(event: RequestEvent): string | null {
+	const login = event.request.headers.get('tailscale-user-login');
+	if (!login || event.request.headers.has('cf-connecting-ip')) return null;
+	try {
+		return isLoopback(event.getClientAddress()) ? login.toLowerCase() : null;
+	} catch {
+		return null;
+	}
 }
 
 export function createSession(email: string): string {
