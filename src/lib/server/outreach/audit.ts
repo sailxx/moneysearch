@@ -162,7 +162,7 @@ ${
 	${contacts.length ? `<div class="contacts">${contacts.map(esc).join(' · ')}</div>` : ''}
 </div>
 
-<footer>Проверка выполнена автоматически ${esc(date)}. Сайт открывался в браузере как с телефона и с компьютера.</footer>
+<footer>Проверено автоматически ${esc(date)}: сайт открывался в браузере как с телефона и с компьютера.</footer>
 </div>
 ${embed ? '' : `<div class="noprint"><a href="audit.pdf" download>Скачать PDF</a></div>`}
 </body></html>`;

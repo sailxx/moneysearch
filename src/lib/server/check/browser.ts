@@ -230,9 +230,14 @@ export async function collectFacts(url: string, leadId: number, year: number): P
 					!!d.querySelector('marquee, blink') && 'бегущая строка',
 					/\.ucoz\.|narod\.ru/i.test(html) && 'uCoz/Narod'
 				].filter(Boolean) as string[],
+				// Вёрстка таблицами: широкая таблица с вложенными таблицами — каркас страницы,
+				// или много <font>/<center>. Одиночные такие теги часто вставляет движок — их не считаем.
 				tableLayout:
-					Array.from(d.querySelectorAll('table')).some((t) => t.getBoundingClientRect().width > window.innerWidth * 0.9 && t.querySelectorAll('table, img').length > 3) ||
-					!!d.querySelector('font, center, td[bgcolor], body[bgcolor]'),
+					Array.from(d.querySelectorAll('table')).some(
+						(t) => t.getBoundingClientRect().width > window.innerWidth * 0.9 && t.querySelectorAll('table').length >= 2
+					) ||
+					d.querySelectorAll('font, center').length >= 10 ||
+					!!d.querySelector('body[bgcolor]'),
 				oldDoctype: !dt || !!dt.publicId,
 				requests: res.length + 1,
 				bytes,
