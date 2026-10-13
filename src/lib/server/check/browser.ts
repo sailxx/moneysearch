@@ -1,3 +1,4 @@
+import dns from 'node:dns/promises';
 import { mkdirSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import type { Browser, BrowserContext, Page } from 'playwright';
@@ -68,6 +69,28 @@ const NET_ERRORS: Record<string, string> = {
 	ERR_CERT_COMMON_NAME_INVALID: 'сертификат выдан на другой домен',
 	ERR_CERT_DATE_INVALID: 'сертификат просрочен'
 };
+
+/** Домена нет (NXDOMAIN) или его DNS-серверы сломаны (SERVFAIL) — сайт мёртв, VPN ни при чём. */
+export async function domainDead(url: string): Promise<boolean> {
+	let host: string;
+	try {
+		host = new URL(url).hostname;
+	} catch {
+		return false;
+	}
+	const ask = (fn: (h: string) => Promise<unknown>) =>
+		Promise.race([
+			fn(host).then(
+				() => 'ok',
+				(e: NodeJS.ErrnoException) => e.code ?? 'error'
+			),
+			new Promise<string>((r) => setTimeout(() => r('timeout'), 8000))
+		]);
+	const v4 = await ask(dns.resolve4);
+	if (v4 === 'ok') return false;
+	if (v4 === 'ENODATA' && (await ask(dns.resolve6)) === 'ok') return false;
+	return ['ENOTFOUND', 'ENODATA', 'ESERVFAIL'].includes(v4);
+}
 
 const isCertError = (msg: string) => /ERR_CERT_|ERR_SSL_|SSL_ERROR/i.test(msg);
 
@@ -165,11 +188,13 @@ export async function collectFacts(url: string, leadId: number, year: number): P
 	} catch (e) {
 		facts.error = short((e as Error).message);
 		// По https не открылся — пробуем http: бывает, что сертификата нет вовсе или его режет сеть.
-		if (!url.startsWith('https:')) return facts;
 		try {
+			if (!url.startsWith('https:')) throw e;
 			opened = await openPage(b, MOBILE, url.replace(/^https:/, 'http:'));
 			facts.error = null;
 		} catch {
+			// Через VPN мёртвый домен выглядит как таймаут — спрашиваем DNS сами.
+			if (await domainDead(url)) facts.error = NET_ERRORS.ERR_NAME_NOT_RESOLVED;
 			return facts;
 		}
 	}
