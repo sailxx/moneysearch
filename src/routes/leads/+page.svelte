@@ -1,0 +1,156 @@
+<script lang="ts">
+	import { page } from '$app/state';
+	import { LEAD_STATUSES, SITE_STATUSES, SOURCES } from '#lib/constants.js';
+	import type { PageProps } from './$types';
+
+	let { data }: PageProps = $props();
+
+	const pages = $derived(Math.max(1, Math.ceil(data.total / data.pageSize)));
+
+	function pageHref(n: number) {
+		const p = new URLSearchParams(page.url.search);
+		p.set('page', String(n));
+		return '?' + p;
+	}
+
+	const SITE_CLS: Record<string, string> = { pending: 'warn', none: 'bad', unknown: '', checked: 'ok' };
+
+	const host = (url: string) => url.replace(/^https?:\/\/(www\.)?/, '').replace(/\/$/, '');
+	const submit = (e: Event) => (e.currentTarget as HTMLSelectElement).form?.requestSubmit();
+</script>
+
+<div class="stack">
+	<div>
+		<h1>Лиды</h1>
+		<p class="muted">{data.total} {data.total === 1 ? 'бизнес' : 'бизнесов'}{data.filter.search ? ' из выбранного поиска' : ''}</p>
+	</div>
+
+	<form class="card filters" method="get">
+		{#if data.filter.search}<input type="hidden" name="search" value={data.filter.search} />{/if}
+		<label class="grow">
+			Поиск
+			<input name="q" value={data.filter.q ?? ''} placeholder="название, адрес, телефон, сайт, заметки" />
+		</label>
+		<label>
+			Город
+			<select name="city" value={data.filter.city ?? ''} onchange={submit}>
+				<option value="">Все</option>
+				{#each data.facets.cities as c (c)}<option>{c}</option>{/each}
+			</select>
+		</label>
+		<label>
+			Ниша
+			<select name="category" value={data.filter.category ?? ''} onchange={submit}>
+				<option value="">Все</option>
+				{#each data.facets.categories as c (c)}<option>{c}</option>{/each}
+			</select>
+		</label>
+		<label>
+			Сайт
+			<select name="site" value={data.filter.site ?? ''} onchange={submit}>
+				<option value="">Все</option>
+				<option value="with">Есть сайт</option>
+				<option value="without">Сайта нет или не указан</option>
+				{#each Object.entries(SITE_STATUSES) as [k, v] (k)}<option value={k}>{v}</option>{/each}
+			</select>
+		</label>
+		<label>
+			Этап
+			<select name="status" value={data.filter.status ?? ''} onchange={submit}>
+				<option value="">Все</option>
+				{#each Object.entries(LEAD_STATUSES) as [k, v] (k)}<option value={k}>{v}</option>{/each}
+			</select>
+		</label>
+		<button>Показать</button>
+		{#if page.url.search}<a class="button secondary" href="/leads">Сбросить</a>{/if}
+	</form>
+
+	{#if data.leads.length}
+		<div class="card table-card">
+			<div class="table-wrap">
+				<table>
+					<thead>
+						<tr>
+							<th>Бизнес</th>
+							<th>Контакты</th>
+							<th>Сайт</th>
+							<th>Этап</th>
+							<th>Источник</th>
+						</tr>
+					</thead>
+					<tbody>
+						{#each data.leads as l (l.id)}
+							<tr>
+								<td>
+									<a class="name" href="/leads/{l.id}">{l.name}</a>
+									<div class="muted small">{[l.category, l.city, l.address].filter(Boolean).join(' · ')}</div>
+								</td>
+								<td class="small">
+									{#if l.phone}<div><a href="tel:{l.phone.replace(/[^\d+]/g, '')}">{l.phone}</a></div>{/if}
+									{#if l.email}<div><a href="mailto:{l.email}">{l.email}</a></div>{/if}
+									{#if !l.phone && !l.email}<span class="muted">—</span>{/if}
+								</td>
+								<td class="small">
+									{#if l.website}
+										<div><a href={l.website} target="_blank" rel="noreferrer noopener">{host(l.website)}</a></div>
+									{/if}
+									<span class="badge {SITE_CLS[l.site_status]}">{SITE_STATUSES[l.site_status]}</span>
+								</td>
+								<td><span class="badge {l.status === 'new' ? '' : 'ok'}">{LEAD_STATUSES[l.status]}</span></td>
+								<td class="muted small">{SOURCES[l.source] ?? l.source}</td>
+							</tr>
+						{/each}
+					</tbody>
+				</table>
+			</div>
+		</div>
+
+		{#if pages > 1}
+			<nav class="pager">
+				{#if data.filter.page > 1}<a class="button secondary" href={pageHref(data.filter.page - 1)}>← Назад</a>{/if}
+				<span class="muted">Страница {data.filter.page} из {pages}</span>
+				{#if data.filter.page < pages}<a class="button secondary" href={pageHref(data.filter.page + 1)}>Дальше →</a>{/if}
+			</nav>
+		{/if}
+	{:else}
+		<div class="card empty">
+			{#if page.url.search}
+				Ничего не нашлось — попробуйте ослабить фильтры.
+			{:else}
+				Лидов пока нет. <a href="/">Запустите поиск</a> или <a href="/import">добавьте вручную</a>.
+			{/if}
+		</div>
+	{/if}
+</div>
+
+<style>
+	.filters {
+		display: flex;
+		flex-wrap: wrap;
+		gap: 12px;
+		align-items: end;
+		padding: 16px;
+	}
+	.filters label:not(.grow) {
+		flex: 0 1 180px;
+	}
+	.table-card {
+		padding: 0;
+		overflow: hidden;
+	}
+	.name {
+		font-weight: 600;
+		color: var(--text);
+	}
+	.pager {
+		display: flex;
+		gap: 16px;
+		align-items: center;
+		justify-content: center;
+	}
+	.empty {
+		text-align: center;
+		padding: 40px 20px;
+		color: var(--muted);
+	}
+</style>
