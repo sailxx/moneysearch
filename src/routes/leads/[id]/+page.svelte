@@ -4,6 +4,7 @@
 	import { page } from '$app/state';
 	import { ACTIVITY_KINDS, LEAD_STATUSES, SITE_STATUSES, SOURCES } from '#lib/constants.js';
 	import { addDays, dayInput, dayLabel, daysFromToday } from '#lib/dates.js';
+	import Outreach from '#lib/components/Outreach.svelte';
 	import type { PageProps } from './$types';
 
 	let { data, form }: PageProps = $props();
@@ -212,6 +213,10 @@
 				</div>
 			</section>
 
+			<div class="o-outreach">
+				<Outreach texts={data.texts} email={l.email} phone={l.phone} auditUrl={data.auditUrl} studioReady={data.studioReady} />
+			</div>
+
 			<section class="card stack o-history">
 				<h2>История</h2>
 				<form
@@ -392,14 +397,14 @@
 	}
 	.grid {
 		display: grid;
-		grid-template-columns: 3fr 2fr;
+		grid-template-columns: minmax(0, 3fr) minmax(0, 2fr);
 		gap: 16px;
 		align-items: start;
 	}
 	/* На узком экране — одна колонка, и работа с лидом идёт сразу после сайта. */
 	@media (max-width: 900px) {
 		.grid {
-			grid-template-columns: 1fr;
+			grid-template-columns: minmax(0, 1fr);
 		}
 		.col {
 			display: contents;
@@ -413,14 +418,17 @@
 		.o-work {
 			order: 2;
 		}
-		.o-history {
+		.o-outreach {
 			order: 3;
 		}
-		.o-data {
+		.o-history {
 			order: 4;
 		}
-		.o-meta {
+		.o-data {
 			order: 5;
+		}
+		.o-meta {
+			order: 6;
 		}
 	}
 	.two {

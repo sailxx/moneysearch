@@ -1,8 +1,14 @@
 import { mkdirSync } from 'node:fs';
-import { join } from 'node:path';
-import { chromium, devices, type Browser, type BrowserContext, type Page } from 'playwright';
+import { join, resolve } from 'node:path';
+import type { Browser, BrowserContext, Page } from 'playwright';
 import { dataDir } from '../db.js';
 import { copyrightYear, detectStub, isSocialUrl, type SiteFacts } from './evaluate.js';
+
+// Браузер лежит в папке проекта (.browsers, ставится `npm run browsers`): терминал приложения
+// может не давать серверу читать AppData. Playwright читает путь один раз при загрузке —
+// поэтому задаём его до импорта.
+process.env.PLAYWRIGHT_BROWSERS_PATH ||= resolve('.browsers');
+const { chromium, devices } = await import('playwright');
 
 const MOBILE = devices['Pixel 7'];
 const DESKTOP = { viewport: { width: 1366, height: 800 }, locale: 'ru-RU' };
@@ -273,4 +279,19 @@ export async function collectFacts(url: string, leadId: number, year: number): P
 		}
 	}
 	return facts;
+}
+
+/** HTML → PDF A4 тем же браузером, что проверяет сайты. */
+export async function renderPdf(html: string): Promise<Buffer> {
+	const b = await getBrowser();
+	const ctx = await b.newContext();
+	try {
+		const page = await ctx.newPage();
+		await page.setContent(html, { waitUntil: 'load', timeout: 30_000 });
+		await page.waitForLoadState('networkidle', { timeout: 5_000 }).catch(() => {}); // шрифт с Google Fonts
+		return await page.pdf({ format: 'A4', printBackground: true, preferCSSPageSize: true });
+	} finally {
+		await ctx.close().catch(() => {});
+		releaseBrowserSoon();
+	}
 }

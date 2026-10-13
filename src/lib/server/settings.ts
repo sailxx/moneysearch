@@ -9,7 +9,16 @@ export const SETTING_KEYS = [
 	'public_url',
 	'pagespeed_key',
 	'bad_threshold',
-	'checker_paused'
+	'checker_paused',
+	'studio_name',
+	'studio_site',
+	'sender_name',
+	'sender_contacts',
+	'offer',
+	'tpl_subject',
+	'tpl_email',
+	'tpl_message',
+	'tpl_call'
 ] as const;
 export type SettingKey = (typeof SETTING_KEYS)[number];
 

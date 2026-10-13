@@ -1,12 +1,13 @@
 import { existsSync } from 'node:fs';
 import { error, fail, redirect } from '@sveltejs/kit';
 import { ACTIVITY_KINDS, LEAD_STATUSES, type ActivityKind, type LeadStatus } from '#lib/constants.js';
-import { parseDay } from '#lib/dates.js';
+import { addDays, parseDay } from '#lib/dates.js';
 import { addActivity, deleteActivity, listActivities } from '#lib/server/activity.js';
 import { shotPath } from '#lib/server/check/browser.js';
 import type { SiteFacts } from '#lib/server/check/evaluate.js';
 import { parseProblems, removeShots, requeue } from '#lib/server/check/worker.js';
 import { deleteLead, getLead, setExcluded, setNextContact, updateLead } from '#lib/server/leads.js';
+import { outreachTexts, studio } from '#lib/server/outreach/index.js';
 import { badThreshold } from '#lib/server/settings.js';
 import type { Actions, PageServerLoad } from './$types';
 
@@ -14,9 +15,14 @@ export const load: PageServerLoad = ({ params }) => {
 	const lead = getLead(Number(params.id));
 	if (!lead) error(404, 'Лид не найден');
 	const facts: SiteFacts | null = lead.site_facts ? JSON.parse(lead.site_facts) : null;
+	const problems = parseProblems(lead.problems);
+	const st = studio();
 	return {
+		texts: outreachTexts(lead, problems),
+		studioReady: Boolean(st.studio_name && st.sender_name),
+		auditUrl: lead.site_status === 'checked' ? `/leads/${lead.id}/audit` : null,
 		lead: { ...lead, site_facts: '', problems: '' },
-		problems: parseProblems(lead.problems),
+		problems,
 		facts,
 		activities: listActivities(lead.id),
 		threshold: badThreshold(),
@@ -72,6 +78,19 @@ export const actions: Actions = {
 		}
 		const next = String(f.get('next_contact') ?? '');
 		if (next) setNextContact(lead.id, parseDay(next));
+		return { touched: true };
+	},
+
+	/** Отправил письмо / сообщение / позвонил по шаблону. */
+	sent: async ({ params, request }) => {
+		const f = await request.formData();
+		const kind = String(f.get('kind') ?? '') as ActivityKind;
+		if (!['email', 'message', 'call'].includes(kind)) return fail(400, { touchError: 'Неизвестный вид касания' });
+		const lead = getLead(id(params));
+		if (!lead) error(404);
+		addActivity(lead.id, kind, String(f.get('text') ?? ''));
+		if (lead.status === 'new') updateLead(lead.id, { status: 'contacted' });
+		if (!lead.next_contact_at || lead.next_contact_at < addDays(0)) setNextContact(lead.id, addDays(3));
 		return { touched: true };
 	},
 
