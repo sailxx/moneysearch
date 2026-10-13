@@ -2,6 +2,7 @@ import { mkdirSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import type { Browser, BrowserContext, Page } from 'playwright';
 import { dataDir } from '../db.js';
+import { contactsPageUrl, extractContacts, mergeContacts, type PageLink } from './contacts.js';
 import { copyrightYear, detectStub, isSocialUrl, type SiteFacts } from './evaluate.js';
 
 // Браузер лежит в папке проекта (.browsers, ставится `npm run browsers`): терминал приложения
@@ -181,6 +182,10 @@ export async function collectFacts(url: string, leadId: number, year: number): P
 
 		const info = await page.evaluate(() => {
 			const d = document;
+			// Ссылки страницы для поиска контактов: href уже абсолютный.
+			const links = Array.from(d.querySelectorAll('a[href]'))
+				.slice(0, 800)
+				.map((a) => ({ href: (a as HTMLAnchorElement).href, text: ((a as HTMLElement).innerText || '').trim().slice(0, 60) }));
 			const text = (d.body?.innerText ?? '').replace(/\s+/g, ' ').trim();
 			const html = d.documentElement.outerHTML.slice(0, 400_000);
 
@@ -210,6 +215,7 @@ export async function collectFacts(url: string, leadId: number, year: number): P
 			return {
 				title: d.title ?? '',
 				text: text.slice(0, 20000),
+				links,
 				textLength: text.length,
 				hasDescription: !!d.querySelector('meta[name="description" i][content]:not([content=""])'),
 				hasH1: !!d.querySelector('h1'),
@@ -269,6 +275,10 @@ export async function collectFacts(url: string, leadId: number, year: number): P
 		facts.jsErrors = opened.jsErrors();
 
 		await page.screenshot({ path: shotPath(leadId, 'mobile'), type: 'jpeg', quality: 70 }).catch(() => {});
+
+		facts.contacts = extractContacts(info.links, info.text);
+		const more = await contactsPage(page, info.links);
+		if (more) facts.contacts = mergeContacts(facts.contacts, more);
 	} finally {
 		await ctx.close().catch(() => {});
 	}
@@ -284,6 +294,25 @@ export async function collectFacts(url: string, leadId: number, year: number): P
 		}
 	}
 	return facts;
+}
+
+/** Открывает страницу «Контакты», если она есть, и собирает контакты с неё. */
+async function contactsPage(page: Page, links: PageLink[]) {
+	const url = contactsPageUrl(links, page.url());
+	if (!url) return null;
+	try {
+		await page.goto(url, { waitUntil: 'domcontentloaded', timeout: 15_000 });
+		await page.waitForLoadState('load', { timeout: 5_000 }).catch(() => {});
+		const got = await page.evaluate(() => ({
+			text: (document.body?.innerText ?? '').replace(/\s+/g, ' ').slice(0, 20000),
+			links: Array.from(document.querySelectorAll('a[href]'))
+				.slice(0, 800)
+				.map((a) => ({ href: (a as HTMLAnchorElement).href, text: '' }))
+		}));
+		return extractContacts(got.links, got.text);
+	} catch {
+		return null;
+	}
 }
 
 /** HTML → PDF A4 тем же браузером, что проверяет сайты. */

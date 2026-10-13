@@ -77,6 +77,17 @@ describe('evaluate', () => {
 		expect(r.problems.map((p) => p.code)).toContain('free_host');
 	});
 
+	it('не открылся из-за VPN — не плохой сайт, а «проверить вручную»', () => {
+		for (const r of [
+			evaluate({ ...base, status: null, error: 'не загрузился за 30 секунд' }, 2026),
+			evaluate({ ...base, status: null, error: 'сервер закрыл соединение' }, 2026),
+			evaluate({ ...base, status: 403 }, 2026)
+		]) {
+			expect(r.problems.map((p) => p.code)).toEqual(['unreachable']);
+			expect(r.score).toBeLessThan(40);
+		}
+	});
+
 	it('PageSpeed и битый сертификат', () => {
 		expect(evaluate({ ...base, psiPerformance: 25 }, 2026).score).toBe(15);
 		expect(evaluate({ ...base, psiPerformance: 45 }, 2026).score).toBe(8);
@@ -114,7 +125,10 @@ describe('проверка в настоящем браузере', () => {
 					<html><head><title>ООО Ромашка</title></head>
 					<body bgcolor="#ffffff"><table width="1000"><tr><td><font size="1">Добро пожаловать на наш сайт!</font>
 					<img src="/nope1.png"><img src="/nope2.png"><img src="/nope3.png">
-					<marquee>Скидки!</marquee><p>Звоните: 8 (843) 000-00-00</p><p>© 2011 ООО Ромашка</p></td></tr></table></body></html>`);
+					<marquee>Скидки!</marquee><p>Звоните: 8 (843) 000-00-00</p><p>© 2011 ООО Ромашка</p><a href="/contacts">Контакты</a></td></tr></table></body></html>`);
+			} else if (req.url === '/contacts') {
+				res.setHeader('Content-Type', 'text/html; charset=utf-8');
+				res.end('<html><body><a href="mailto:romashka@yandex.ru">Почта</a> <a href="https://vk.com/romashka">ВК</a></body></html>');
 			} else {
 				res.statusCode = 404;
 				res.end();
@@ -145,6 +159,11 @@ describe('проверка в настоящем браузере', () => {
 				hasTelLink: false,
 				hasForm: false,
 				brokenImages: 3
+			});
+			expect(facts.contacts).toEqual({
+				emails: ['romashka@yandex.ru'],
+				phones: ['+7 (843) 000-00-00'],
+				socials: ['https://vk.com/romashka']
 			});
 			expect(existsSync(shotPath(1, 'mobile'))).toBe(true);
 			expect(evaluate(facts, 2026).score).toBe(100);

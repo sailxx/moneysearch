@@ -93,6 +93,7 @@ function situation(lead: LeadForText, problems: Problem[], threshold: number): S
 	if (!lead.website) return 'no_site';
 	if (lead.site_status !== 'checked' || lead.score === null) return 'unchecked';
 	const top = [...problems].sort((a, b) => b.points - a.points)[0]?.code;
+	if (top === 'unreachable') return 'unchecked';
 	if (top === 'stub') return 'stub';
 	if (top === 'down' || top === 'http_error') return 'down';
 	if (top === 'social' || top === 'social_redirect') return 'social';
