@@ -53,3 +53,32 @@ describe('тексты обращений', () => {
 		expect(render('Привет, {{неизвестная}}!', {})).toBe('Привет, {{неизвестная}}!');
 	});
 });
+
+describe('выгрузка и ИИ', () => {
+	it('CSV для Excel: BOM, точка с запятой, кавычки', async () => {
+		const { exportCsv } = await import('../export.js');
+		const csv = exportCsv([
+			{ name: 'Ромашка; ООО', category: '', city: 'Казань', address: '', phone: '', email: '', website: '', site_status: 'unknown', score: null, problems: '[]', status: 'new', next_contact_at: null, notes: 'сказал "перезвоните"', socials: '' } as never
+		]);
+		expect(csv.startsWith('﻿Название;Ниша;')).toBe(true);
+		expect(csv).toContain('"Ромашка; ООО";;Казань');
+		expect(csv).toContain('"сказал ""перезвоните"""');
+	});
+
+	it('оценка дизайна ИИ влияет на балл', async () => {
+		const { evaluate } = await import('../check/evaluate.js');
+		const base = {
+			url: 'https://a.ru', finalUrl: 'https://a.ru/', socialOnly: false, status: 200, error: null, sslError: false, loadMs: 1000,
+			bytes: 1, requests: 1, jsErrors: 0, brokenImages: 0, title: 't', hasDescription: true, hasH1: true, hasViewport: true,
+			horizontalScroll: false, smallTextShare: 0, hasTelLink: true, hasForm: true, hasCta: true, hasMessenger: true,
+			copyrightYear: null, generator: '', jquery: '', oldTech: [], tableLayout: false, oldDoctype: false, stub: null,
+			textLength: 1000, psiPerformance: null
+		};
+		expect(evaluate({ ...base, aiDesign: { score: 2, verdict: 'как в 2008 году', notes: [] } }, 2026)).toMatchObject({
+			score: 20,
+			problems: [{ code: 'ai_design', text: 'Внешний вид сайта устарел (ИИ: 2/10) — как в 2008 году' }]
+		});
+		expect(evaluate({ ...base, aiDesign: { score: 8, verdict: '', notes: [] } }, 2026).score).toBe(0);
+		expect(clientProblems([{ code: 'ai_design', points: 20, text: '' }])[0].group).toBe('design');
+	});
+});

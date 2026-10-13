@@ -11,7 +11,8 @@
 		"check": "svelte-kit sync && svelte-check --tsconfig ./tsconfig.json",
 		"check:watch": "svelte-kit sync && svelte-check --tsconfig ./tsconfig.json --watch",
 		"test": "vitest run",
-		"browsers": "node scripts/install-browsers.mjs"
+		"browsers": "node scripts/install-browsers.mjs",
+		"start": "node scripts/start.mjs"
 	},
 	"devDependencies": {
 		"@sveltejs/adapter-node": "^6.0.0",

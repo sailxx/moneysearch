@@ -4,6 +4,13 @@
 
 	let { data, form }: PageProps = $props();
 	const s = $derived(data.settings);
+
+	let copied = $state(false);
+	async function copy(text: string) {
+		await navigator.clipboard.writeText(text);
+		copied = true;
+		setTimeout(() => (copied = false), 1500);
+	}
 </script>
 
 <div class="stack narrow">
@@ -121,6 +128,69 @@
 		<div><button>Сохранить</button></div>
 	</form>
 
+	<form class="card stack" method="post" action="?/save" use:enhance={() => ({ update }) => update({ reset: false })}>
+		<input type="hidden" name="section" value="sheets" />
+		<h2>Google Таблица</h2>
+		<p class="small muted">Moneysearch сам выгружает лиды в вашу таблицу. Ключи Google и карта не нужны.</p>
+		<ol class="small steps">
+			<li>Создайте Google Таблицу → «Расширения» → «Apps Script».</li>
+			<li>
+				Замените весь код на этот и сохраните:
+				<button type="button" class="link small" onclick={() => copy(data.sheets.code)}>{copied ? 'скопировано' : 'скопировать код'}</button>
+			</li>
+			<li>«Развернуть» → «Новое развёртывание» → тип «Веб-приложение», доступ «Все» → «Развернуть», разрешите доступ.</li>
+			<li>Скопируйте «URL веб-приложения» сюда.</li>
+		</ol>
+		<details class="small">
+			<summary>Показать код</summary>
+			<pre>{data.sheets.code}</pre>
+		</details>
+		<label>
+			URL веб-приложения
+			<input name="sheets_url" value={s.sheets_url} placeholder="https://script.google.com/macros/s/…/exec" autocomplete="off" />
+		</label>
+		<label class="check"><input type="checkbox" name="sheets_auto" checked={s.sheets_auto === '1'} /> Выгружать автоматически раз в 10 минут, если были изменения</label>
+		{#if data.sheets.syncedAt}<p class="small muted">Последняя выгрузка: {new Date(data.sheets.syncedAt).toLocaleString('ru-RU')}</p>{/if}
+		{#if data.sheets.lastError}<p class="notice error small">Автовыгрузка: {data.sheets.lastError}</p>{/if}
+		{#if form && 'sheetsError' in form}<p class="notice error">{form.sheetsError}</p>{/if}
+		{#if form?.saved === 'sheets'}<p class="notice">{form && 'synced' in form ? `Выгружено строк: ${form.synced}` : 'Сохранено'}</p>{/if}
+		<div class="row">
+			<button>Сохранить</button>
+			<button class="secondary" formaction="?/sheetsSync" disabled={!s.sheets_url}>Выгрузить сейчас</button>
+		</div>
+	</form>
+
+	<form class="card stack" method="post" action="?/save" use:enhance={() => ({ update }) => update({ reset: false })}>
+		<input type="hidden" name="section" value="ai" />
+		<h2>Локальный ИИ</h2>
+		<p class="small muted">
+			Бесплатная модель на этом ПК через Ollama: оценивает внешний вид сайтов по скриншотам и переписывает письма живее.
+			На ноутбуке без видеокарты — около 1–2 минут на сайт, поэтому оценивает только сайты, похожие на плохие.
+		</p>
+		<p class="small">
+			{#if !data.ai.status.running}
+				<span class="badge bad">Ollama не запущена</span>
+			{:else if !data.ai.status.hasModel}
+				<span class="badge warn">Ollama работает, модели {data.ai.model} нет</span>
+			{:else}
+				<span class="badge ok">Готово: {data.ai.model}</span>
+			{/if}
+		</p>
+		{#if !data.ai.status.hasModel}
+			<ol class="small steps">
+				<li>Установите Ollama: <a href="https://ollama.com/download/windows" target="_blank" rel="noreferrer noopener">ollama.com/download</a> — или командой <code>winget install Ollama.Ollama</code>.</li>
+				<li>Скачайте модель (около 3 ГБ): <code>ollama pull {data.ai.model}</code></li>
+			</ol>
+		{/if}
+		<div class="two">
+			<label>Адрес Ollama <input name="ai_url" value={s.ai_url} placeholder={data.ai.defaultUrl} /></label>
+			<label>Модель <input name="ai_model" value={s.ai_model} placeholder={data.ai.defaultModel} /></label>
+		</div>
+		<label class="check"><input type="checkbox" name="ai_enabled" checked={s.ai_enabled === '1'} /> Оценивать дизайн сайтов в фоне</label>
+		{#if form?.saved === 'ai'}<p class="notice">Сохранено</p>{/if}
+		<div><button>Сохранить</button></div>
+	</form>
+
 	<section class="card">
 		<h2>Источники бизнесов</h2>
 		<p class="small muted">
@@ -178,6 +248,21 @@
 	}
 	.steps li + li {
 		margin-top: 4px;
+	}
+	.check {
+		display: flex;
+		gap: 8px;
+		align-items: center;
+		color: var(--text);
+		font-size: 14px;
+	}
+	pre {
+		background: var(--surface-2);
+		padding: 12px;
+		border-radius: 8px;
+		overflow-x: auto;
+		font-size: 12px;
+		line-height: 1.4;
 	}
 	code {
 		background: var(--surface-2);

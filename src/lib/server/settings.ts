@@ -18,7 +18,14 @@ export const SETTING_KEYS = [
 	'tpl_subject',
 	'tpl_email',
 	'tpl_message',
-	'tpl_call'
+	'tpl_call',
+	'sheets_url',
+	'sheets_secret',
+	'sheets_synced_at',
+	'sheets_auto',
+	'ai_url',
+	'ai_model',
+	'ai_enabled'
 ] as const;
 export type SettingKey = (typeof SETTING_KEYS)[number];
 

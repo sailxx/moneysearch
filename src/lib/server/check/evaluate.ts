@@ -39,6 +39,8 @@ export interface SiteFacts {
 	textLength: number;
 	/** PageSpeed Insights для телефона, 0–100; null — не проверяли. */
 	psiPerformance: number | null;
+	/** Оценка внешнего вида локальным ИИ по скриншотам (если включён). */
+	aiDesign?: { score: number; verdict: string; notes: string[] } | null;
 }
 
 const SOCIAL_HOST =
@@ -144,6 +146,12 @@ export function evaluate(f: SiteFacts, year: number): { score: number; problems:
 	if (f.oldDoctype) add('old_doctype', 5, 'Устаревший HTML 4 / XHTML');
 	if (/^1\./.test(f.jquery)) add('old_jquery', 5, `Старая библиотека jQuery ${f.jquery}`);
 	if (/joomla! 1\.|ucoz|narod/i.test(f.generator)) add('old_cms', 10, `Устаревшая платформа: ${f.generator}`);
+
+	if (f.aiDesign) {
+		const { score, verdict } = f.aiDesign;
+		if (score <= 3) add('ai_design', 20, `Внешний вид сайта устарел (ИИ: ${score}/10)${verdict ? ` — ${verdict}` : ''}`);
+		else if (score <= 5) add('ai_design', 10, `Внешний вид сайта средний (ИИ: ${score}/10)${verdict ? ` — ${verdict}` : ''}`);
+	}
 
 	if (!f.title.trim()) add('no_title', 5, 'Нет заголовка страницы — плохо для поиска');
 	if (!f.hasDescription) add('no_description', 5, 'Нет описания для поисковиков (meta description)');

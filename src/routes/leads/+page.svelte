@@ -83,6 +83,7 @@
 		</label>
 		<button>Показать</button>
 		{#if page.url.search}<a class="button secondary" href="/leads">Сбросить</a>{/if}
+		<a class="button secondary" href="/leads/export.csv{page.url.search}" download title="Выгрузить этот список для Excel">CSV</a>
 	</form>
 
 	{#if data.leads.length}

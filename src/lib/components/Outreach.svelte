@@ -7,8 +7,30 @@
 		phone: string;
 		auditUrl: string | null;
 		studioReady: boolean;
+		aiReady: boolean;
 	}
-	let { texts, email, phone, auditUrl, studioReady }: Props = $props();
+	let { texts, email, phone, auditUrl, studioReady, aiReady }: Props = $props();
+
+	let aiBusy = $state(false);
+	let aiError = $state('');
+	async function aiRewrite(kind: 'email' | 'message') {
+		aiBusy = true;
+		aiError = '';
+		try {
+			const r = await fetch('/api/ai/rewrite', {
+				method: 'POST',
+				headers: { 'Content-Type': 'application/json' },
+				body: JSON.stringify({ kind, text: kind === 'email' ? edited.email : edited.message })
+			});
+			const j = await r.json();
+			if (!r.ok) throw new Error(j.message ?? 'ошибка');
+			edited[kind] = j.text;
+		} catch (e) {
+			aiError = (e as Error).message;
+		} finally {
+			aiBusy = false;
+		}
+	}
 
 	type Tab = 'email' | 'message' | 'call';
 	const TABS: { id: Tab; label: string }[] = [
@@ -82,7 +104,11 @@
 			{:else}
 				<span class="small muted">Почты нет — найдите её на сайте или в соцсетях.</span>
 			{/if}
+			{#if aiReady}
+				<button type="button" class="secondary" disabled={aiBusy} onclick={() => aiRewrite('email')}>{aiBusy ? 'ИИ пишет… (1–2 мин)' : 'Переписать ИИ'}</button>
+			{/if}
 		</div>
+		{#if aiError}<p class="small" style="color: var(--danger)">{aiError}</p>{/if}
 	{:else if tab === 'message'}
 		<textarea bind:value={edited.message} rows="6"></textarea>
 		<div class="row actions">
@@ -91,7 +117,11 @@
 			</button>
 			{#if whatsapp}<a class="button secondary" href={whatsapp} target="_blank" rel="noreferrer noopener">WhatsApp</a>{/if}
 			<a class="button secondary" href={telegram} target="_blank" rel="noreferrer noopener" title="Выберите чат в Telegram">Telegram</a>
+			{#if aiReady}
+				<button type="button" class="secondary" disabled={aiBusy} onclick={() => aiRewrite('message')}>{aiBusy ? 'ИИ пишет…' : 'Переписать ИИ'}</button>
+			{/if}
 		</div>
+		{#if aiError}<p class="small" style="color: var(--danger)">{aiError}</p>{/if}
 		{#if !isMobile && phone}<p class="small muted">Номер городской — WhatsApp вряд ли есть. Поищите мессенджеры на сайте.</p>{/if}
 	{:else}
 		<textarea bind:value={edited.call} rows="18" class="script"></textarea>

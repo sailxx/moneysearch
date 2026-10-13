@@ -247,6 +247,14 @@ export function listLeads(f: LeadFilter): { leads: Lead[]; total: number } {
 	return { leads, total: n };
 }
 
+/** Все лиды по фильтру, без страниц — для выгрузки. */
+export function allLeads(f: LeadFilter): Lead[] {
+	const w = where(f);
+	return db()
+		.prepare(`SELECT * FROM leads ${w.sql} ORDER BY ${ORDER[f.sort ?? 'score'] ?? ORDER.score}`)
+		.all(...w.vals) as unknown as Lead[];
+}
+
 /** Значения для выпадающих фильтров. */
 export function facets() {
 	const d = db();
@@ -380,4 +388,24 @@ export function pipeline(): Record<LeadStatus, number> {
 	}[];
 	for (const r of rows) out[r.status] = r.n;
 	return out;
+}
+
+const SORTS = ['score', 'next', 'recent'] as const;
+
+/** Фильтр списка лидов из параметров адреса — общий для страницы и выгрузки. */
+export function filterFromUrl(url: URL, threshold: number): LeadFilter & { page: number; threshold: number } {
+	const p = url.searchParams;
+	const sort = p.get('sort');
+	return {
+		q: p.get('q')?.trim() || undefined,
+		city: p.get('city') || undefined,
+		category: p.get('category') || undefined,
+		status: p.get('status') || undefined,
+		site: p.get('site') || undefined,
+		search: Number(p.get('search')) || undefined,
+		page: Number(p.get('page')) || 1,
+		threshold,
+		excluded: p.get('excluded') === 'only' ? 'only' : undefined,
+		sort: SORTS.includes(sort as (typeof SORTS)[number]) ? (sort as LeadFilter['sort']) : undefined
+	};
 }

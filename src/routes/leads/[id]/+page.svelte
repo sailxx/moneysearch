@@ -22,6 +22,7 @@
 
 	// Дата следующего контакта в форме касания: кнопки «завтра / через 3 дня / через неделю».
 	let touchNext = $state('');
+	let aiBusy = $state(false);
 	const QUICK = [
 		{ label: 'Завтра', days: 1 },
 		{ label: '3 дня', days: 3 },
@@ -103,6 +104,34 @@
 						</ul>
 					{:else if l.site_status === 'checked'}
 						<p class="notice">Серьёзных проблем не нашлось — сайт в порядке.</p>
+					{/if}
+
+					{#if f?.aiDesign}
+						<div class="ai">
+							<b>ИИ о дизайне: {f.aiDesign.score}/10.</b>
+							{f.aiDesign.verdict}
+							{#if f.aiDesign.notes.length}
+								<ul>
+									{#each f.aiDesign.notes as n, i (i)}<li>{n}</li>{/each}
+								</ul>
+							{/if}
+						</div>
+					{:else if data.aiReady && data.shots.mobile}
+						<form
+							method="post"
+							action="?/aiReview"
+							class="ai-form"
+							use:enhance={() => {
+								aiBusy = true;
+								return async ({ update }) => {
+									await update();
+									aiBusy = false;
+								};
+							}}
+						>
+							<button class="secondary small-btn" disabled={aiBusy}>{aiBusy ? 'ИИ смотрит скриншоты… (1–2 мин)' : 'Оценить дизайн ИИ'}</button>
+							{#if form && 'aiError' in form}<span class="small" style="color: var(--danger)">{form.aiError}</span>{/if}
+						</form>
 					{/if}
 
 					{#if data.shots.mobile || data.shots.desktop}
@@ -214,7 +243,14 @@
 			</section>
 
 			<div class="o-outreach">
-				<Outreach texts={data.texts} email={l.email} phone={l.phone} auditUrl={data.auditUrl} studioReady={data.studioReady} />
+				<Outreach
+					texts={data.texts}
+					email={l.email}
+					phone={l.phone}
+					auditUrl={data.auditUrl}
+					studioReady={data.studioReady}
+					aiReady={data.aiReady}
+				/>
 			</div>
 
 			<section class="card stack o-history">
@@ -350,6 +386,23 @@
 		font-weight: 700;
 		color: var(--danger);
 		font-variant-numeric: tabular-nums;
+	}
+	.ai {
+		margin-top: 16px;
+		padding: 12px 14px;
+		border-radius: 8px;
+		background: var(--surface-2);
+		font-size: 14px;
+	}
+	.ai ul {
+		margin: 6px 0 0;
+		padding-left: 18px;
+	}
+	.ai-form {
+		margin-top: 12px;
+		display: flex;
+		gap: 10px;
+		align-items: center;
 	}
 	.shots {
 		display: flex;

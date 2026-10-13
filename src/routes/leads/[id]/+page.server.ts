@@ -3,6 +3,7 @@ import { error, fail, redirect } from '@sveltejs/kit';
 import { ACTIVITY_KINDS, LEAD_STATUSES, type ActivityKind, type LeadStatus } from '#lib/constants.js';
 import { addDays, parseDay } from '#lib/dates.js';
 import { addActivity, deleteActivity, listActivities } from '#lib/server/activity.js';
+import { aiStatus, reviewDesign, saveDesign } from '#lib/server/ai.js';
 import { shotPath } from '#lib/server/check/browser.js';
 import type { SiteFacts } from '#lib/server/check/evaluate.js';
 import { parseProblems, removeShots, requeue } from '#lib/server/check/worker.js';
@@ -11,7 +12,7 @@ import { outreachTexts, studio } from '#lib/server/outreach/index.js';
 import { badThreshold } from '#lib/server/settings.js';
 import type { Actions, PageServerLoad } from './$types';
 
-export const load: PageServerLoad = ({ params }) => {
+export const load: PageServerLoad = async ({ params }) => {
 	const lead = getLead(Number(params.id));
 	if (!lead) error(404, 'Лид не найден');
 	const facts: SiteFacts | null = lead.site_facts ? JSON.parse(lead.site_facts) : null;
@@ -19,6 +20,7 @@ export const load: PageServerLoad = ({ params }) => {
 	const st = studio();
 	return {
 		texts: outreachTexts(lead, problems),
+		aiReady: (await aiStatus()).hasModel,
 		studioReady: Boolean(st.studio_name && st.sender_name),
 		auditUrl: lead.site_status === 'checked' ? `/leads/${lead.id}/audit` : null,
 		lead: { ...lead, site_facts: '', problems: '' },
@@ -106,6 +108,16 @@ export const actions: Actions = {
 	},
 
 	include: ({ params }) => setExcluded(id(params), ''),
+
+	/** Оценить дизайн локальным ИИ сейчас (1–2 минуты на ноутбуке). */
+	aiReview: async ({ params }) => {
+		try {
+			saveDesign(id(params), await reviewDesign(id(params)));
+			return { aiDone: true };
+		} catch (e) {
+			return fail(400, { aiError: (e as Error).message });
+		}
+	},
 
 	recheck: ({ params }) => {
 		requeue(id(params));
