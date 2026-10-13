@@ -1,7 +1,9 @@
 import type { SQLInputValue } from 'node:sqlite';
+import { LEAD_STATUSES, type LeadStatus, type SiteStatus, type Source } from '#lib/constants.js';
+import { addActivity } from './activity.js';
 import { db, now } from './db.js';
+import { excludeReason } from './exclude.js';
 import { normalizeEmail, normalizePhone, normalizeWebsite, phoneKey, websiteHost } from './normalize.js';
-import type { LeadStatus, SiteStatus, Source } from '#lib/constants.js';
 
 export interface Lead {
 	id: number;
@@ -34,6 +36,11 @@ export interface Lead {
 	check_error: string;
 	check_attempts: number;
 	check_priority: number;
+	/** Причина отсева; '' — не отсеян. */
+	excluded: string;
+	exclude_locked: number;
+	next_contact_at: number | null;
+	last_contact_at: number | null;
 }
 
 export interface LeadInput {
@@ -50,6 +57,9 @@ export interface LeadInput {
 	source: Source;
 	source_id?: string | null;
 	search_id?: number | null;
+	/** Подсказки для отсева из источника (теги OSM operator:type, operator). Не сохраняются. */
+	operatorType?: string;
+	operator?: string;
 }
 
 /** Поля, которые можно дозаполнить у уже существующего лида из нового источника. */
@@ -110,6 +120,12 @@ export function upsertLead(input: LeadInput): { id: number; added: boolean } {
 	if (!c.name) throw new Error('У бизнеса нет названия');
 	const d = db();
 	const t = now();
+	const excluded = excludeReason({
+		name: c.name,
+		host: c.site_host,
+		operatorType: input.operatorType,
+		operator: input.operator
+	});
 
 	const dup = findDuplicate(c);
 	if (dup) {
@@ -127,6 +143,7 @@ export function upsertLead(input: LeadInput): { id: number; added: boolean } {
 			vals.push(c.site_host);
 		}
 		if (dup.lat == null && c.lat != null) sets.push('lat = ?', 'lon = ?'), vals.push(c.lat, c.lon);
+		if (!dup.excluded && !dup.exclude_locked && excluded) sets.push('excluded = ?'), vals.push(excluded);
 		if (sets.length) {
 			d.prepare(`UPDATE leads SET ${sets.join(', ')}, updated_at = ? WHERE id = ?`).run(...vals, t, dup.id);
 		}
@@ -136,32 +153,59 @@ export function upsertLead(input: LeadInput): { id: number; added: boolean } {
 	const r = d
 		.prepare(
 			`INSERT INTO leads (name, category, city, address, phone, phone_key, email, website, site_host, socials,
-				lat, lon, source, source_id, search_id, site_status, created_at, updated_at)
-			 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+				lat, lon, source, source_id, search_id, site_status, excluded, problems, created_at, updated_at)
+			 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, '[]', ?, ?)`
 		)
 		.run(
 			c.name, c.category, c.city, c.address, c.phone, c.phone_key, c.email, c.website, c.site_host, c.socials,
-			c.lat, c.lon, c.source, c.source_id, c.search_id, c.website ? 'pending' : 'unknown', t, t
+			c.lat, c.lon, c.source, c.source_id, c.search_id, c.website ? 'pending' : 'unknown', excluded, t, t
 		);
 	return { id: Number(r.lastInsertRowid), added: true };
+}
+
+/** Прогоняет отсев по лидам, о которых человек ещё не решал (после обновления правил). */
+export function applyExclusions() {
+	const d = db();
+	const rows = d.prepare("SELECT id, name, site_host FROM leads WHERE exclude_locked = 0 AND excluded = ''").all() as {
+		id: number;
+		name: string;
+		site_host: string;
+	}[];
+	const upd = d.prepare('UPDATE leads SET excluded = ? WHERE id = ?');
+	d.exec('BEGIN');
+	for (const r of rows) {
+		const why = excludeReason({ name: r.name, host: r.site_host });
+		if (why) upd.run(why, r.id);
+	}
+	d.exec('COMMIT');
+}
+
+/** Решение человека: отсеять (с причиной) или вернуть (''). Автоматика его больше не меняет. */
+export function setExcluded(id: number, reason: string) {
+	db().prepare('UPDATE leads SET excluded = ?, exclude_locked = 1, updated_at = ? WHERE id = ?').run(reason.trim(), now(), id);
 }
 
 export interface LeadFilter {
 	q?: string;
 	city?: string;
 	category?: string;
+	/** Этап или active — в работе (написал, ответил, встреча). */
 	status?: string;
 	site?: string; // with | without | bad | <site_status>
 	search?: number;
 	page?: number;
 	/** Порог для site = bad. */
 	threshold?: number;
+	/** По умолчанию отсеянные скрыты; only — показать только их. */
+	excluded?: 'only';
+	sort?: 'score' | 'next' | 'recent';
 }
 
+export const ACTIVE_STATUSES: LeadStatus[] = ['contacted', 'replied', 'meeting'];
 export const PAGE_SIZE = 50;
 
 function where(f: LeadFilter) {
-	const conds: string[] = [];
+	const conds: string[] = [f.excluded === 'only' ? "excluded <> ''" : "excluded = ''"];
 	const vals: SQLInputValue[] = [];
 	if (f.q) {
 		conds.push(
@@ -172,14 +216,21 @@ function where(f: LeadFilter) {
 	}
 	if (f.city) conds.push('city = ?'), vals.push(f.city);
 	if (f.category) conds.push('category = ?'), vals.push(f.category);
-	if (f.status) conds.push('status = ?'), vals.push(f.status);
+	if (f.status === 'active') conds.push(`status IN (${ACTIVE_STATUSES.map(() => '?').join(', ')})`), vals.push(...ACTIVE_STATUSES);
+	else if (f.status && f.status in LEAD_STATUSES) conds.push('status = ?'), vals.push(f.status);
 	if (f.site === 'with') conds.push("website <> ''");
 	else if (f.site === 'without') conds.push("website = ''");
 	else if (f.site === 'bad') conds.push("site_status = 'checked' AND score >= ?"), vals.push(f.threshold ?? 40);
 	else if (f.site) conds.push('site_status = ?'), vals.push(f.site);
 	if (f.search) conds.push('search_id = ?'), vals.push(f.search);
-	return { sql: conds.length ? 'WHERE ' + conds.join(' AND ') : '', vals };
+	return { sql: 'WHERE ' + conds.join(' AND '), vals };
 }
+
+const ORDER = {
+	score: 'score IS NULL, score DESC, updated_at DESC, id DESC',
+	next: 'next_contact_at IS NULL, next_contact_at, updated_at DESC',
+	recent: 'updated_at DESC, id DESC'
+};
 
 export function listLeads(f: LeadFilter): { leads: Lead[]; total: number } {
 	const w = where(f);
@@ -189,7 +240,7 @@ export function listLeads(f: LeadFilter): { leads: Lead[]; total: number } {
 	const leads = d
 		.prepare(
 			`SELECT * FROM leads ${w.sql}
-			 ORDER BY score IS NULL, score DESC, updated_at DESC, id DESC
+			 ORDER BY ${ORDER[f.sort ?? 'score'] ?? ORDER.score}
 			 LIMIT ${PAGE_SIZE} OFFSET ${(page - 1) * PAGE_SIZE}`
 		)
 		.all(...w.vals) as unknown as Lead[];
@@ -222,6 +273,8 @@ export interface LeadPatch {
 	status?: LeadStatus;
 	notes?: string;
 	no_site?: boolean;
+	/** Дата следующего контакта, мс; null — снять. */
+	next_contact_at?: number | null;
 }
 
 export function updateLead(id: number, p: LeadPatch) {
@@ -237,13 +290,15 @@ export function updateLead(id: number, p: LeadPatch) {
 	} else if (lead.website) {
 		site_status = 'unknown';
 	}
-	db()
-		.prepare(
+	const status = p.status ?? lead.status;
+	const d = db();
+	d.exec('BEGIN');
+	try {
+		d.prepare(
 			`UPDATE leads SET name = ?, category = ?, city = ?, address = ?, phone = ?, phone_key = ?, email = ?,
-				website = ?, site_host = ?, socials = ?, status = ?, notes = ?, site_status = ?, updated_at = ?
+				website = ?, site_host = ?, socials = ?, status = ?, notes = ?, site_status = ?, next_contact_at = ?, updated_at = ?
 			 WHERE id = ?`
-		)
-		.run(
+		).run(
 			(p.name ?? lead.name).trim() || lead.name,
 			(p.category ?? lead.category).trim(),
 			(p.city ?? lead.city).trim(),
@@ -254,20 +309,31 @@ export function updateLead(id: number, p: LeadPatch) {
 			website,
 			websiteHost(website),
 			(p.socials ?? lead.socials).trim(),
-			p.status ?? lead.status,
+			status,
 			p.notes ?? lead.notes,
 			site_status,
+			p.next_contact_at !== undefined ? p.next_contact_at : lead.next_contact_at,
 			now(),
 			id
 		);
-	// Сайт сменился — старая оценка относится к другому сайту.
-	if (website !== lead.website) {
-		db()
-			.prepare(
+		// Сайт сменился — старая оценка относится к другому сайту.
+		if (website !== lead.website) {
+			d.prepare(
 				"UPDATE leads SET score = NULL, problems = '[]', site_facts = '', site_final_url = '', checked_at = NULL, check_attempts = 0, check_priority = 1 WHERE id = ?"
-			)
-			.run(id);
+			).run(id);
+		}
+		if (status !== lead.status) {
+			addActivity(id, 'status', `${LEAD_STATUSES[lead.status]} → ${LEAD_STATUSES[status]}`);
+		}
+		d.exec('COMMIT');
+	} catch (e) {
+		d.exec('ROLLBACK');
+		throw e;
 	}
+}
+
+export function setNextContact(id: number, at: number | null) {
+	db().prepare('UPDATE leads SET next_contact_at = ?, updated_at = ? WHERE id = ?').run(at, now(), id);
 }
 
 export function deleteLead(id: number) {
@@ -280,9 +346,9 @@ export function leadStats(threshold: number) {
 			`SELECT count(*) AS total,
 				sum(website <> '') AS with_site,
 				sum(site_status = 'pending') AS pending,
-				sum(status <> 'new') AS in_work,
+				sum(status IN ('contacted', 'replied', 'meeting')) AS in_work,
 				sum(site_status = 'checked' AND score >= ?) AS bad
-			 FROM leads`
+			 FROM leads WHERE excluded = ''`
 		)
 		.get(threshold) as {
 		total: number;
@@ -291,4 +357,27 @@ export function leadStats(threshold: number) {
 		in_work: number | null;
 		bad: number | null;
 	};
+}
+
+export const excludedCount = () =>
+	(db().prepare("SELECT count(*) AS n FROM leads WHERE excluded <> ''").get() as { n: number }).n;
+
+/** Лиды, с которыми пора связаться: дата контакта до конца дня `until`. */
+export function dueLeads(until: number): Lead[] {
+	return db()
+		.prepare(
+			"SELECT * FROM leads WHERE excluded = '' AND next_contact_at IS NOT NULL AND next_contact_at <= ? AND status NOT IN ('won', 'lost') ORDER BY next_contact_at, id"
+		)
+		.all(until) as unknown as Lead[];
+}
+
+/** Сколько лидов на каждом этапе. */
+export function pipeline(): Record<LeadStatus, number> {
+	const out = Object.fromEntries(Object.keys(LEAD_STATUSES).map((k) => [k, 0])) as Record<LeadStatus, number>;
+	const rows = db().prepare("SELECT status, count(*) AS n FROM leads WHERE excluded = '' GROUP BY status").all() as {
+		status: LeadStatus;
+		n: number;
+	}[];
+	for (const r of rows) out[r.status] = r.n;
+	return out;
 }

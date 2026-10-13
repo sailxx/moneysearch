@@ -44,7 +44,7 @@
 		<a class="card stat" href="/leads"><b>{n(data.stats.total)}</b><span>всего лидов</span></a>
 		<a class="card stat" href="/leads?site=with"><b>{n(data.stats.with_site)}</b><span>с сайтом</span></a>
 		<a class="card stat bad" href="/leads?site=bad"><b>{n(data.stats.bad)}</b><span>с плохим сайтом</span></a>
-		<a class="card stat" href="/leads?status=contacted"><b>{n(data.stats.in_work)}</b><span>в работе</span></a>
+		<a class="card stat" href="/leads?status=active&sort=next"><b>{n(data.stats.in_work)}</b><span>в работе</span></a>
 	</div>
 
 	<section class="card checker">
@@ -66,6 +66,11 @@
 			{#if data.checker.lastError}<p class="small" style="color: var(--danger)">{data.checker.lastError}</p>{/if}
 		</div>
 		<div class="row">
+			{#if data.checker.down}
+				<form method="post" action="?/retryDown" use:enhance>
+					<button class="secondary" title="Сайты бывают недоступны временно">Перепроверить неоткрывшиеся ({data.checker.down})</button>
+				</form>
+			{/if}
 			{#if data.checker.failed}
 				<form method="post" action="?/retryFailed" use:enhance><button class="secondary">Повторить неудачные</button></form>
 			{/if}

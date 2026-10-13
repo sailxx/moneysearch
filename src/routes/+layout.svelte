@@ -7,6 +7,7 @@
 	let { children, data }: LayoutProps = $props();
 
 	const NAV = [
+		{ href: '/today', label: 'Сегодня' },
 		{ href: '/', label: 'Поиск' },
 		{ href: '/leads', label: 'Лиды' },
 		{ href: '/import', label: 'Добавить' },
@@ -28,7 +29,9 @@
 			<a class="brand" href="/">Money<span>search</span></a>
 			<nav>
 				{#each NAV as item (item.href)}
-					<a href={item.href} class:active={active(item.href)}>{item.label}</a>
+					<a href={item.href} class:active={active(item.href)}
+						>{item.label}{#if item.href === '/today' && data.due}<span class="due">{data.due}</span>{/if}</a
+					>
 				{/each}
 			</nav>
 			<div class="user small">
@@ -97,6 +100,19 @@
 	nav a.active {
 		color: var(--text);
 		background: var(--surface-2);
+	}
+	.due {
+		display: inline-block;
+		margin-left: 6px;
+		min-width: 18px;
+		padding: 0 5px;
+		border-radius: 999px;
+		background: var(--danger);
+		color: #fff;
+		font-size: 11px;
+		font-weight: 700;
+		line-height: 18px;
+		text-align: center;
 	}
 	.user {
 		margin-left: auto;

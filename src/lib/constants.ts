@@ -18,6 +18,20 @@ export const SITE_STATUSES = {
 	error: 'Не удалось проверить'
 } as const;
 
+/** Виды касаний в истории лида. status — смена этапа, пишется автоматически. */
+export const ACTIVITY_KINDS = {
+	call: 'Звонок',
+	message: 'Сообщение',
+	email: 'Письмо',
+	meeting: 'Встреча',
+	note: 'Заметка',
+	status: 'Этап'
+} as const;
+export type ActivityKind = keyof typeof ACTIVITY_KINDS;
+
+/** Касания, после которых обновляется «последний контакт». */
+export const CONTACT_KINDS: ActivityKind[] = ['call', 'message', 'email', 'meeting'];
+
 /** Балл, начиная с которого сайт считается плохим, если в настройках не задано иное. */
 export const DEFAULT_BAD_THRESHOLD = 40;
 

@@ -1,10 +1,12 @@
 import { existsSync } from 'node:fs';
 import { error, fail, redirect } from '@sveltejs/kit';
-import { LEAD_STATUSES, type LeadStatus } from '#lib/constants.js';
+import { ACTIVITY_KINDS, LEAD_STATUSES, type ActivityKind, type LeadStatus } from '#lib/constants.js';
+import { parseDay } from '#lib/dates.js';
+import { addActivity, deleteActivity, listActivities } from '#lib/server/activity.js';
 import { shotPath } from '#lib/server/check/browser.js';
 import type { SiteFacts } from '#lib/server/check/evaluate.js';
 import { parseProblems, removeShots, requeue } from '#lib/server/check/worker.js';
-import { deleteLead, getLead, updateLead } from '#lib/server/leads.js';
+import { deleteLead, getLead, setExcluded, setNextContact, updateLead } from '#lib/server/leads.js';
 import { badThreshold } from '#lib/server/settings.js';
 import type { Actions, PageServerLoad } from './$types';
 
@@ -16,6 +18,7 @@ export const load: PageServerLoad = ({ params }) => {
 		lead: { ...lead, site_facts: '', problems: '' },
 		problems: parseProblems(lead.problems),
 		facts,
+		activities: listActivities(lead.id),
 		threshold: badThreshold(),
 		shots: {
 			mobile: existsSync(shotPath(lead.id, 'mobile')),
@@ -24,6 +27,8 @@ export const load: PageServerLoad = ({ params }) => {
 	};
 };
 
+const id = (params: { id: string }) => Number(params.id);
+
 export const actions: Actions = {
 	save: async ({ params, request }) => {
 		const f = await request.formData();
@@ -31,9 +36,8 @@ export const actions: Actions = {
 		const status = s('status');
 		if (!(status in LEAD_STATUSES)) return fail(400, { error: 'Неизвестный этап' });
 		if (!s('name').trim()) return fail(400, { error: 'Название не может быть пустым' });
-		const id = Number(params.id);
-		const before = getLead(id)?.website;
-		updateLead(id, {
+		const before = getLead(id(params))?.website;
+		updateLead(id(params), {
 			name: s('name'),
 			category: s('category'),
 			city: s('city'),
@@ -44,19 +48,54 @@ export const actions: Actions = {
 			socials: s('socials'),
 			status: status as LeadStatus,
 			notes: s('notes'),
-			no_site: f.get('no_site') === 'on'
+			no_site: f.get('no_site') === 'on',
+			next_contact_at: parseDay(s('next_contact'))
 		});
-		if (getLead(id)?.website !== before) removeShots(id);
+		if (getLead(id(params))?.website !== before) removeShots(id(params));
 		return { saved: true };
 	},
+
+	/** Записать касание; заодно можно сменить этап и назначить следующий контакт. */
+	touch: async ({ params, request }) => {
+		const f = await request.formData();
+		const kind = String(f.get('kind') ?? '') as ActivityKind;
+		const text = String(f.get('text') ?? '').trim();
+		if (!(kind in ACTIVITY_KINDS) || kind === 'status') return fail(400, { touchError: 'Выберите, что было' });
+		if (kind === 'note' && !text) return fail(400, { touchError: 'Напишите заметку' });
+		const lead = getLead(id(params));
+		if (!lead) error(404);
+
+		addActivity(lead.id, kind, text);
+		const status = String(f.get('status') ?? '');
+		if (status && status !== lead.status && status in LEAD_STATUSES) {
+			updateLead(lead.id, { status: status as LeadStatus });
+		}
+		const next = String(f.get('next_contact') ?? '');
+		if (next) setNextContact(lead.id, parseDay(next));
+		return { touched: true };
+	},
+
+	deleteActivity: async ({ params, request }) => {
+		deleteActivity(id(params), Number((await request.formData()).get('activity')));
+	},
+
+	clearNext: ({ params }) => setNextContact(id(params), null),
+
+	exclude: async ({ params, request }) => {
+		const reason = String((await request.formData()).get('reason') ?? '').trim();
+		setExcluded(id(params), reason || 'отсеян вручную');
+	},
+
+	include: ({ params }) => setExcluded(id(params), ''),
+
 	recheck: ({ params }) => {
-		requeue(Number(params.id));
+		requeue(id(params));
 		return { requeued: true };
 	},
+
 	delete: ({ params }) => {
-		const id = Number(params.id);
-		deleteLead(id);
-		removeShots(id);
+		deleteLead(id(params));
+		removeShots(id(params));
 		redirect(303, '/leads');
 	}
 };

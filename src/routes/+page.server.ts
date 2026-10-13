@@ -1,6 +1,6 @@
 import { fail } from '@sveltejs/kit';
 import { CATEGORIES, categoryById } from '#lib/categories.js';
-import { checkerStatus, requeueFailed, setPaused } from '#lib/server/check/worker.js';
+import { checkerStatus, requeueDown, requeueFailed, setPaused } from '#lib/server/check/worker.js';
 import { leadStats } from '#lib/server/leads.js';
 import { deleteSearch, listSearches, startSearch } from '#lib/server/search.js';
 import { badThreshold } from '#lib/server/settings.js';
@@ -31,5 +31,6 @@ export const actions: Actions = {
 	},
 	pause: () => setPaused(true),
 	resume: () => setPaused(false),
-	retryFailed: () => requeueFailed()
+	retryFailed: () => requeueFailed(),
+	retryDown: () => requeueDown()
 };

@@ -75,6 +75,24 @@ const MIGRATIONS = [
 	UPDATE leads SET problems = '[]' WHERE problems = '';
 	CREATE INDEX leads_queue ON leads(site_status, check_priority DESC, id);
 	CREATE INDEX leads_score ON leads(score);
+	`,
+	`
+	-- Отсев: причина ('' — не отсеян); exclude_locked = 1 — решил человек, автоматика не трогает.
+	ALTER TABLE leads ADD COLUMN excluded TEXT NOT NULL DEFAULT '';
+	ALTER TABLE leads ADD COLUMN exclude_locked INTEGER NOT NULL DEFAULT 0;
+	-- CRM: когда связаться в следующий раз и когда связывались в последний.
+	ALTER TABLE leads ADD COLUMN next_contact_at INTEGER;
+	ALTER TABLE leads ADD COLUMN last_contact_at INTEGER;
+	CREATE INDEX leads_next_contact ON leads(next_contact_at) WHERE next_contact_at IS NOT NULL;
+
+	CREATE TABLE activities (
+		id INTEGER PRIMARY KEY,
+		lead_id INTEGER NOT NULL REFERENCES leads(id) ON DELETE CASCADE,
+		kind TEXT NOT NULL,
+		text TEXT NOT NULL DEFAULT '',
+		created_at INTEGER NOT NULL
+	);
+	CREATE INDEX activities_lead ON activities(lead_id, created_at DESC);
 	`
 ];
 

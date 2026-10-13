@@ -38,7 +38,7 @@ export const shotsDir = () => join(dataDir(), 'shots');
 export const shotPath = (leadId: number, kind: 'mobile' | 'desktop') => join(shotsDir(), `${leadId}-${kind}.jpg`);
 
 const short = (msg: string) => {
-	const m = msg.match(/net::(ERR_[A-Z_]+)/);
+	const m = msg.match(/net::(ERR_[A-Z0-9_]+)/);
 	if (m) return NET_ERRORS[m[1]] ?? m[1];
 	if (/timeout/i.test(msg)) return 'не загрузился за 30 секунд';
 	return msg.split('\n')[0].slice(0, 120);
@@ -54,7 +54,12 @@ const NET_ERRORS: Record<string, string> = {
 	ERR_TOO_MANY_REDIRECTS: 'бесконечные перенаправления',
 	ERR_EMPTY_RESPONSE: 'сервер вернул пустой ответ',
 	ERR_SSL_PROTOCOL_ERROR: 'ошибка SSL',
-	ERR_TIMED_OUT: 'сервер не отвечает'
+	ERR_TIMED_OUT: 'сервер не отвечает',
+	ERR_HTTP2_PROTOCOL_ERROR: 'сервер ответил с ошибкой протокола',
+	ERR_HTTP_RESPONSE_CODE_FAILURE: 'сервер вернул ошибку',
+	ERR_INVALID_RESPONSE: 'сервер вернул некорректный ответ',
+	ERR_CERT_COMMON_NAME_INVALID: 'сертификат выдан на другой домен',
+	ERR_CERT_DATE_INVALID: 'сертификат просрочен'
 };
 
 const isCertError = (msg: string) => /ERR_CERT_|ERR_SSL_|SSL_ERROR/i.test(msg);

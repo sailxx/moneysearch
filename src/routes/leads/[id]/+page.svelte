@@ -2,7 +2,8 @@
 	import { enhance } from '$app/forms';
 	import { invalidateAll } from '$app/navigation';
 	import { page } from '$app/state';
-	import { LEAD_STATUSES, SITE_STATUSES, SOURCES } from '#lib/constants.js';
+	import { ACTIVITY_KINDS, LEAD_STATUSES, SITE_STATUSES, SOURCES } from '#lib/constants.js';
+	import { addDays, dayInput, dayLabel, daysFromToday } from '#lib/dates.js';
 	import type { PageProps } from './$types';
 
 	let { data, form }: PageProps = $props();
@@ -18,15 +19,31 @@
 	const f = $derived(data.facts);
 	const scoreCls = (s: number) => (s >= data.threshold ? 'bad' : s >= data.threshold / 2 ? 'warn' : 'ok');
 
+	// Дата следующего контакта в форме касания: кнопки «завтра / через 3 дня / через неделю».
+	let touchNext = $state('');
+	const QUICK = [
+		{ label: 'Завтра', days: 1 },
+		{ label: '3 дня', days: 3 },
+		{ label: 'Неделя', days: 7 },
+		{ label: '2 недели', days: 14 }
+	];
+
+	const KIND_ICON: Record<string, string> = { call: '📞', message: '💬', email: '✉️', meeting: '🤝', note: '📝', status: '➜' };
+
 	// Ждём результата проверки, если сайт в очереди.
 	$effect(() => {
 		if (l.site_status !== 'pending') return;
 		const t = setInterval(() => invalidateAll(), 4000);
 		return () => clearInterval(t);
 	});
+
+	const keepValues = () => ({ update }: { update: (o?: { reset?: boolean }) => Promise<void> }) => update({ reset: false });
 </script>
 
 <svelte:head><title>{l.name} — Moneysearch</title></svelte:head>
+
+<!-- Поля карточки разбросаны по двум колонкам и привязаны к этой форме атрибутом form. -->
+<form id="lead" method="post" action="?/save" use:enhance={keepValues}></form>
 
 <div class="stack">
 	<div>
@@ -36,6 +53,7 @@
 			{[l.category, l.city, l.address].filter(Boolean).join(' · ')}
 		</p>
 		<p class="links small">
+			{#if l.phone}<a href="tel:{l.phone.replace(/[^\d+]/g, '')}">{l.phone}</a>{/if}
 			<a href={yandexMaps} target="_blank" rel="noreferrer noopener">Найти в Яндекс Картах</a>
 			{#if osmLink}<a href={osmLink} target="_blank" rel="noreferrer noopener">Открыть в OpenStreetMap</a>{/if}
 			{#if l.website}<a href={l.website} target="_blank" rel="noreferrer noopener">Открыть сайт</a>{/if}
@@ -43,143 +61,233 @@
 		{#if page.url.searchParams.has('duplicate')}
 			<p class="notice warn">Такой бизнес уже был в базе — открыл его. Пустые поля дополнены новыми данными.</p>
 		{/if}
+		{#if l.excluded}
+			<div class="notice warn excluded">
+				<span>Отсеян: {l.excluded}. Не показывается в списках и не проверяется.</span>
+				<form method="post" action="?/include" use:enhance><button class="secondary">Вернуть в работу</button></form>
+			</div>
+		{/if}
 	</div>
 
-	{#if l.website}
-		<section class="card site">
-			<div class="site-head">
-				<div>
-					<h2>Сайт</h2>
-					<p class="small muted">
-						{#if l.site_status === 'checked' && l.checked_at}
-							Проверен {fmt(l.checked_at)}{f && f.finalUrl !== l.website ? ` · открылся как ${f.finalUrl}` : ''}
-						{:else if l.site_status === 'pending'}
-							В очереди на проверку{l.check_priority ? ' — следующим' : ''}…
-						{:else if l.site_status === 'error'}
-							Не удалось проверить: {l.check_error}
+	<div class="grid">
+		<div class="col stack">
+			{#if l.website}
+				<section class="card site o-site">
+					<div class="site-head">
+						<div>
+							<h2>Сайт</h2>
+							<p class="small muted">
+								{#if l.site_status === 'checked' && l.checked_at}
+									Проверен {fmt(l.checked_at)}{f && f.finalUrl !== l.website ? ` · открылся как ${f.finalUrl}` : ''}
+								{:else if l.site_status === 'pending'}
+									{l.excluded ? 'Не проверяется — лид отсеян' : `В очереди на проверку${l.check_priority ? ' — следующим' : ''}…`}
+								{:else if l.site_status === 'error'}
+									Не удалось проверить: {l.check_error}
+								{/if}
+							</p>
+						</div>
+						{#if l.score !== null}
+							<div class="score big {scoreCls(l.score)}" title="Балл «плохости»: чем выше, тем хуже сайт">{l.score}</div>
 						{/if}
+						<form method="post" action="?/recheck" use:enhance>
+							<button class="secondary" disabled={l.site_status === 'pending'}>Перепроверить</button>
+						</form>
+					</div>
+
+					{#if data.problems.length}
+						<ul class="problems">
+							{#each data.problems as p (p.code + p.text)}
+								<li><span class="pts">+{p.points}</span>{p.text}</li>
+							{/each}
+						</ul>
+					{:else if l.site_status === 'checked'}
+						<p class="notice">Серьёзных проблем не нашлось — сайт в порядке.</p>
+					{/if}
+
+					{#if data.shots.mobile || data.shots.desktop}
+						<div class="shots">
+							{#if data.shots.mobile}
+								<figure class="phone">
+									<a href="/shots/{l.id}-mobile.jpg?v={l.checked_at}" target="_blank"
+										><img src="/shots/{l.id}-mobile.jpg?v={l.checked_at}" alt="Сайт на телефоне" loading="lazy" /></a
+									>
+									<figcaption>Телефон</figcaption>
+								</figure>
+							{/if}
+							{#if data.shots.desktop}
+								<figure class="desktop">
+									<a href="/shots/{l.id}-desktop.jpg?v={l.checked_at}" target="_blank"
+										><img src="/shots/{l.id}-desktop.jpg?v={l.checked_at}" alt="Сайт на компьютере" loading="lazy" /></a
+									>
+									<figcaption>Компьютер</figcaption>
+								</figure>
+							{/if}
+						</div>
+					{/if}
+
+					{#if f && f.status !== null && !f.socialOnly}
+						<dl class="small facts">
+							<dt>Загрузка</dt>
+							<dd>{f.loadMs === null ? 'дольше 20 с' : `${(f.loadMs / 1000).toFixed(1)} с`}</dd>
+							{#if f.psiPerformance !== null}<dt>PageSpeed</dt><dd>{f.psiPerformance} из 100</dd>{/if}
+							<dt>Вес</dt>
+							<dd>{(f.bytes / 1_000_000).toFixed(1)} МБ, {f.requests} запросов</dd>
+							<dt>Заявки</dt>
+							<dd>
+								{[f.hasForm && 'форма', f.hasCta && 'кнопка действия', f.hasTelLink && 'телефон по нажатию', f.hasMessenger && 'мессенджер']
+									.filter(Boolean)
+									.join(', ') || 'ничего'}
+							</dd>
+							{#if f.generator}<dt>Платформа</dt><dd>{f.generator}</dd>{/if}
+							{#if f.title}<dt>Заголовок</dt><dd>{f.title}</dd>{/if}
+						</dl>
+					{/if}
+				</section>
+			{/if}
+
+			<section class="card stack o-data">
+				<h2>Данные</h2>
+				<label>Название <input form="lead" name="name" value={l.name} required /></label>
+				<div class="two">
+					<label>Ниша <input form="lead" name="category" value={l.category} /></label>
+					<label>Город <input form="lead" name="city" value={l.city} /></label>
+				</div>
+				<label>Адрес <input form="lead" name="address" value={l.address} /></label>
+				<div class="two">
+					<label>Телефон <input form="lead" name="phone" value={l.phone} inputmode="tel" /></label>
+					<label>Почта <input form="lead" name="email" value={l.email} type="email" /></label>
+				</div>
+				<label>Сайт <input form="lead" name="website" value={l.website} placeholder="example.ru" /></label>
+				<label class="check">
+					<input form="lead" type="checkbox" name="no_site" checked={l.site_status === 'none'} />
+					Сайта точно нет (проверил сам)
+				</label>
+				<label>Соцсети <input form="lead" name="socials" value={l.socials} placeholder="ссылки через пробел" /></label>
+				<div><button form="lead" class="secondary">Сохранить данные</button></div>
+			</section>
+		</div>
+
+		<div class="col stack">
+			<section class="card stack o-work">
+				<h2>Работа с лидом</h2>
+				<div class="two">
+					<label>
+						Этап
+						<select form="lead" name="status" value={l.status}>
+							{#each Object.entries(LEAD_STATUSES) as [k, v] (k)}<option value={k}>{v}</option>{/each}
+						</select>
+					</label>
+					<label>
+						Связаться
+						<input form="lead" type="date" name="next_contact" value={dayInput(l.next_contact_at)} />
+					</label>
+				</div>
+				{#if l.next_contact_at}
+					<p class="small next" class:overdue={daysFromToday(l.next_contact_at) < 0}>
+						Следующий контакт: {dayLabel(l.next_contact_at)}
 					</p>
-				</div>
-				{#if l.score !== null}
-					<div class="score big {scoreCls(l.score)}" title="Балл «плохости»: чем выше, тем хуже сайт">{l.score}</div>
 				{/if}
-				<form method="post" action="?/recheck" use:enhance>
-					<button class="secondary" disabled={l.site_status === 'pending'}>Перепроверить</button>
-				</form>
-			</div>
-
-			{#if data.problems.length}
-				<ul class="problems">
-					{#each data.problems as p (p.code + p.text)}
-						<li><span class="pts">+{p.points}</span>{p.text}</li>
-					{/each}
-				</ul>
-			{:else if l.site_status === 'checked'}
-				<p class="notice">Серьёзных проблем не нашлось — сайт в порядке.</p>
-			{/if}
-
-			{#if data.shots.mobile || data.shots.desktop}
-				<div class="shots">
-					{#if data.shots.mobile}
-						<figure class="phone">
-							<a href="/shots/{l.id}-mobile.jpg?v={l.checked_at}" target="_blank"
-								><img src="/shots/{l.id}-mobile.jpg?v={l.checked_at}" alt="Сайт на телефоне" loading="lazy" /></a
-							>
-							<figcaption>Телефон</figcaption>
-						</figure>
+				<label>
+					Заметки
+					<textarea form="lead" name="notes" rows="4" placeholder="Кто принимает решения, что важно клиенту…">{l.notes}</textarea>
+				</label>
+				{#if form && 'error' in form}<p class="notice error">{form.error}</p>{/if}
+				{#if form && 'saved' in form}<p class="notice">Сохранено</p>{/if}
+				<div class="row">
+					<button form="lead">Сохранить</button>
+					{#if !l.excluded}
+						<form method="post" action="?/exclude" use:enhance>
+							<input type="hidden" name="reason" value="не наш клиент" />
+							<button class="secondary" title="Скрыть из списков и не проверять сайт">Не наш клиент</button>
+						</form>
 					{/if}
-					{#if data.shots.desktop}
-						<figure class="desktop">
-							<a href="/shots/{l.id}-desktop.jpg?v={l.checked_at}" target="_blank"
-								><img src="/shots/{l.id}-desktop.jpg?v={l.checked_at}" alt="Сайт на компьютере" loading="lazy" /></a
-							>
-							<figcaption>Компьютер</figcaption>
-						</figure>
-					{/if}
+					<button
+						form="lead"
+						class="danger"
+						formaction="?/delete"
+						onclick={(e) => {
+							if (!confirm('Удалить этого лида вместе с историей?')) e.preventDefault();
+						}}>Удалить</button
+					>
 				</div>
-			{/if}
+			</section>
 
-			{#if f && f.status !== null && !f.socialOnly}
-				<dl class="small facts">
-					<dt>Загрузка</dt>
-					<dd>{f.loadMs === null ? 'дольше 20 с' : `${(f.loadMs / 1000).toFixed(1)} с`}</dd>
-					{#if f.psiPerformance !== null}<dt>PageSpeed</dt><dd>{f.psiPerformance} из 100</dd>{/if}
-					<dt>Вес</dt>
-					<dd>{(f.bytes / 1_000_000).toFixed(1)} МБ, {f.requests} запросов</dd>
-					<dt>Заявки</dt>
-					<dd>
-						{[f.hasForm && 'форма', f.hasCta && 'кнопка действия', f.hasTelLink && 'телефон по нажатию', f.hasMessenger && 'мессенджер']
-							.filter(Boolean)
-							.join(', ') || 'ничего'}
-					</dd>
-					{#if f.generator}<dt>Платформа</dt><dd>{f.generator}</dd>{/if}
-					{#if f.title}<dt>Заголовок</dt><dd>{f.title}</dd>{/if}
-				</dl>
-			{/if}
-		</section>
-	{/if}
+			<section class="card stack o-history">
+				<h2>История</h2>
+				<form
+					class="stack touch"
+					method="post"
+					action="?/touch"
+					use:enhance={() =>
+						async ({ update }) => {
+							await update();
+							touchNext = '';
+						}}
+				>
+					<div class="kinds">
+						{#each Object.entries(ACTIVITY_KINDS).filter(([k]) => k !== 'status') as [k, v], i (k)}
+							<label class="kind"><input type="radio" name="kind" value={k} checked={i === 0} />{KIND_ICON[k]} {v}</label>
+						{/each}
+					</div>
+					<textarea name="text" rows="2" placeholder="Что обсудили, что ответили…"></textarea>
+					<div class="two">
+						<label>
+							Новый этап
+							<select name="status">
+								<option value="">не менять</option>
+								{#each Object.entries(LEAD_STATUSES) as [k, v] (k)}<option value={k}>{v}</option>{/each}
+							</select>
+						</label>
+						<label>
+							Следующий контакт
+							<input type="date" name="next_contact" bind:value={touchNext} />
+						</label>
+					</div>
+					<div class="row quick">
+						{#each QUICK as q (q.days)}
+							<button type="button" class="secondary small-btn" onclick={() => (touchNext = dayInput(addDays(q.days)))}>{q.label}</button>
+						{/each}
+					</div>
+					{#if form && 'touchError' in form}<p class="notice error">{form.touchError}</p>{/if}
+					<div><button>Записать</button></div>
+				</form>
 
-	<form
-		class="grid"
-		method="post"
-		action="?/save"
-		use:enhance={() =>
-			({ update }) =>
-				update({ reset: false })}
-	>
-		<section class="card stack">
-			<h2>Данные</h2>
-			<label>Название <input name="name" value={l.name} required /></label>
-			<div class="two">
-				<label>Ниша <input name="category" value={l.category} /></label>
-				<label>Город <input name="city" value={l.city} /></label>
-			</div>
-			<label>Адрес <input name="address" value={l.address} /></label>
-			<div class="two">
-				<label>Телефон <input name="phone" value={l.phone} inputmode="tel" /></label>
-				<label>Почта <input name="email" value={l.email} type="email" /></label>
-			</div>
-			<label>Сайт <input name="website" value={l.website} placeholder="example.ru" /></label>
-			<label class="check">
-				<input type="checkbox" name="no_site" checked={l.site_status === 'none'} />
-				Сайта точно нет (проверил сам)
-			</label>
-			<label>Соцсети <input name="socials" value={l.socials} placeholder="ссылки через пробел" /></label>
-		</section>
+				{#if data.activities.length}
+					<ol class="timeline">
+						{#each data.activities as a (a.id)}
+							<li class:auto={a.kind === 'status'}>
+								<span class="icon">{KIND_ICON[a.kind]}</span>
+								<div class="body">
+									<div class="meta small muted">
+										{ACTIVITY_KINDS[a.kind]} · {fmt(a.created_at)}
+										<form method="post" action="?/deleteActivity" use:enhance>
+											<input type="hidden" name="activity" value={a.id} />
+											<button class="link small" title="Удалить запись">×</button>
+										</form>
+									</div>
+									{#if a.text}<div class="text">{a.text}</div>{/if}
+								</div>
+							</li>
+						{/each}
+					</ol>
+				{:else}
+					<p class="small muted">Пока ничего. Записывайте звонки и сообщения — так видно, на чём остановились.</p>
+				{/if}
+			</section>
 
-		<section class="card stack">
-			<h2>Работа с лидом</h2>
-			<label>
-				Этап
-				<select name="status" value={l.status}>
-					{#each Object.entries(LEAD_STATUSES) as [k, v] (k)}<option value={k}>{v}</option>{/each}
-				</select>
-			</label>
-			<label>Заметки <textarea name="notes" rows="8" placeholder="С кем говорил, о чём договорились…">{l.notes}</textarea></label>
-			<dl class="small">
+			<dl class="small meta-list o-meta">
 				<dt>Сайт</dt>
 				<dd>{SITE_STATUSES[l.site_status]}</dd>
 				<dt>Источник</dt>
 				<dd>{SOURCES[l.source] ?? l.source}</dd>
+				{#if l.last_contact_at}<dt>Последний контакт</dt><dd>{fmt(l.last_contact_at)}</dd>{/if}
 				<dt>Добавлен</dt>
 				<dd>{fmt(l.created_at)}</dd>
 				<dt>Изменён</dt>
 				<dd>{fmt(l.updated_at)}</dd>
 			</dl>
-			{#if form && 'error' in form}<p class="notice error">{form.error}</p>{/if}
-			{#if form && 'saved' in form}<p class="notice">Сохранено</p>{/if}
-			<div class="row">
-				<button>Сохранить</button>
-				<button
-					class="danger"
-					formaction="?/delete"
-					onclick={(e) => {
-						if (!confirm('Удалить этого лида?')) e.preventDefault();
-					}}>Удалить</button
-				>
-			</div>
-		</section>
-	</form>
+		</div>
+	</div>
 </div>
 
 <style>
@@ -188,6 +296,14 @@
 		gap: 16px;
 		flex-wrap: wrap;
 		margin: 4px 0 0;
+	}
+	.excluded {
+		display: flex;
+		gap: 12px;
+		align-items: center;
+		justify-content: space-between;
+		flex-wrap: wrap;
+		margin-top: 12px;
 	}
 	.site-head {
 		display: flex;
@@ -247,18 +363,32 @@
 		background: var(--surface-2);
 	}
 	.phone img {
-		width: 160px;
+		width: 140px;
 	}
 	.desktop img {
-		width: min(480px, 70vw);
+		width: min(420px, 70vw);
 	}
 	figcaption {
 		font-size: 12px;
 		color: var(--muted);
 		margin-top: 4px;
 	}
-	.facts {
-		margin-top: 16px;
+	.facts,
+	.meta-list {
+		display: grid;
+		grid-template-columns: auto 1fr;
+		gap: 4px 16px;
+		margin: 16px 0 0;
+	}
+	.meta-list {
+		padding: 0 4px;
+		margin: 0;
+	}
+	dt {
+		color: var(--muted);
+	}
+	dd {
+		margin: 0;
 	}
 	.grid {
 		display: grid;
@@ -266,9 +396,31 @@
 		gap: 16px;
 		align-items: start;
 	}
-	@media (max-width: 800px) {
+	/* На узком экране — одна колонка, и работа с лидом идёт сразу после сайта. */
+	@media (max-width: 900px) {
 		.grid {
 			grid-template-columns: 1fr;
+		}
+		.col {
+			display: contents;
+		}
+		.col > :global(*) {
+			margin-top: 0;
+		}
+		.o-site {
+			order: 1;
+		}
+		.o-work {
+			order: 2;
+		}
+		.o-history {
+			order: 3;
+		}
+		.o-data {
+			order: 4;
+		}
+		.o-meta {
+			order: 5;
 		}
 	}
 	.two {
@@ -288,16 +440,85 @@
 		color: var(--text);
 		font-size: 14px;
 	}
-	dl {
-		display: grid;
-		grid-template-columns: auto 1fr;
-		gap: 4px 16px;
-		margin: 0;
-	}
-	dt {
+	.next {
+		margin: -4px 0 0;
 		color: var(--muted);
 	}
-	dd {
+	.next.overdue {
+		color: var(--danger);
+		font-weight: 600;
+	}
+	.touch {
+		padding-bottom: 16px;
+		border-bottom: 1px solid var(--border);
+	}
+	.kinds {
+		display: flex;
+		flex-wrap: wrap;
+		gap: 6px;
+	}
+	.kind {
+		display: inline-flex;
+		align-items: center;
+		gap: 4px;
+		font-size: 13px;
+		color: var(--text);
+		border: 1px solid var(--border);
+		border-radius: 999px;
+		padding: 4px 12px;
+		cursor: pointer;
+	}
+	.kind input {
+		display: none;
+	}
+	.kind:has(input:checked) {
+		background: var(--accent-soft);
+		border-color: var(--accent);
+		color: var(--accent);
+		font-weight: 600;
+	}
+	.quick {
+		gap: 6px;
+		margin-top: -8px;
+	}
+	.small-btn {
+		font-size: 12px;
+		padding: 3px 10px;
+		font-weight: 500;
+	}
+	.timeline {
+		list-style: none;
+		padding: 0;
 		margin: 0;
+		display: grid;
+		gap: 12px;
+	}
+	.timeline li {
+		display: flex;
+		gap: 10px;
+	}
+	.timeline li.auto {
+		opacity: 0.75;
+	}
+	.icon {
+		flex: none;
+		width: 24px;
+		text-align: center;
+	}
+	.body {
+		flex: 1;
+		min-width: 0;
+	}
+	.meta {
+		display: flex;
+		gap: 8px;
+		align-items: center;
+	}
+	.meta form {
+		margin-left: auto;
+	}
+	.text {
+		white-space: pre-wrap;
+		overflow-wrap: anywhere;
 	}
 </style>

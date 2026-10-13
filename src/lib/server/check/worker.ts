@@ -27,13 +27,14 @@ export function checkerStatus() {
 	const counts = db()
 		.prepare(
 			`SELECT sum(site_status = 'pending') AS queued, sum(site_status = 'checked') AS checked,
-				sum(site_status = 'error') AS failed FROM leads`
+				sum(site_status = 'error') AS failed FROM leads WHERE excluded = ''`
 		)
 		.get() as { queued: number | null; checked: number | null; failed: number | null };
 	return {
 		queued: counts.queued ?? 0,
 		checked: counts.checked ?? 0,
 		failed: counts.failed ?? 0,
+		down: downCount(),
 		paused: isPaused(),
 		current: state.current,
 		lastError: state.lastError
@@ -92,6 +93,17 @@ export function requeue(id: number) {
 		.run(id);
 }
 
+const DOWN = `site_status = 'checked' AND site_facts <> '' AND json_extract(site_facts, '$.status') IS NULL
+	AND NOT json_extract(site_facts, '$.socialOnly') AND excluded = ''`;
+
+/** Сколько сайтов при последней проверке не открылись. */
+export const downCount = () => (db().prepare(`SELECT count(*) AS n FROM leads WHERE ${DOWN}`).get() as { n: number }).n;
+
+/** Перепроверить неоткрывшиеся сайты: они бывают недоступны временно. */
+export function requeueDown() {
+	db().prepare(`UPDATE leads SET site_status = 'pending', check_attempts = 0 WHERE ${DOWN}`).run();
+}
+
 export function requeueFailed() {
 	db().prepare("UPDATE leads SET site_status = 'pending', check_attempts = 0 WHERE site_status = 'error'").run();
 }
@@ -104,7 +116,7 @@ export function removeShots(id: number) {
 function nextLead() {
 	return db()
 		.prepare(
-			"SELECT id, name, website FROM leads WHERE site_status = 'pending' AND website <> '' ORDER BY check_priority DESC, id LIMIT 1"
+			"SELECT id, name, website FROM leads WHERE site_status = 'pending' AND website <> '' AND excluded = '' ORDER BY check_priority DESC, id LIMIT 1"
 		)
 		.get() as { id: number; name: string; website: string } | undefined;
 }

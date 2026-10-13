@@ -2,9 +2,11 @@ import { redirect } from '@sveltejs/kit';
 import type { Handle } from '@sveltejs/kit/hooks';
 import { getSession, isLocalRequest, SESSION_COOKIE } from '#lib/server/auth.js';
 import { startChecker } from '#lib/server/check/worker.js';
+import { applyExclusions } from '#lib/server/leads.js';
 import { failInterruptedSearches } from '#lib/server/search.js';
 
 failInterruptedSearches();
+applyExclusions();
 startChecker();
 
 const PUBLIC = ['/login', '/auth/'];

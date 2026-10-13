@@ -168,6 +168,8 @@ export function osmToLead(el: OsmElement, category: string, city: string, search
 		lon: el.lon ?? el.center?.lon ?? null,
 		source: 'osm',
 		source_id: `${el.type}/${el.id}`,
-		search_id: searchId
+		search_id: searchId,
+		operatorType: tag(t, 'operator:type'),
+		operator: tag(t, 'operator')
 	};
 }

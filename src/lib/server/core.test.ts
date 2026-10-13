@@ -1,7 +1,10 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import { open, useDb } from './db.js';
 import { normalizePhone, normalizeWebsite, phoneKey, websiteHost } from './normalize.js';
-import { getLead, listLeads, updateLead, upsertLead } from './leads.js';
+import { applyExclusions, dueLeads, getLead, listLeads, pipeline, setExcluded, setNextContact, updateLead, upsertLead } from './leads.js';
+import { addActivity, listActivities } from './activity.js';
+import { excludeReason } from './exclude.js';
+import { addDays, dayInput, dayLabel, endOfDay, parseDay } from '#lib/dates.js';
 import { areaIdOf, buildOverpassQuery, osmToLead } from './sources/osm.js';
 import { csvToLeads, parseCsv } from './csv.js';
 
@@ -104,5 +107,68 @@ describe('csv', () => {
 			expect.objectContaining({ name: 'Ромашка', phone: '89001112233', website: 'romashka.ru', city: 'Казань', source: 'csv' })
 		]);
 		expect(() => csvToLeads('a,b\n1,2', {})).toThrow(/названием/);
+	});
+});
+
+describe('отсев', () => {
+	beforeEach(() => useDb(open(':memory:')));
+
+	it('правила', () => {
+		expect(excludeReason({ name: 'ГАУЗ «Городская поликлиника № 7»' })).toBeTruthy();
+		expect(excludeReason({ name: 'Стоматологическая поликлиника №9' })).toMatch(/нумерованная/);
+		expect(excludeReason({ name: 'Улыбка', host: 'zdrav.tatar.ru' })).toMatch(/государственный сайт/);
+		expect(excludeReason({ name: 'Зуб', operatorType: 'government' })).toMatch(/OpenStreetMap/);
+		expect(excludeReason({ name: 'Стоматология «Гаудент»' })).toBe('');
+		expect(excludeReason({ name: 'Клиника доктора Губаева' })).toBe('');
+		expect(excludeReason({ name: 'Салон «Мегаполис»', host: 'megapolis-kzn.ru' })).toBe('');
+	});
+
+	it('отсеянные скрыты из списка и очереди, ручное решение не перебивается', () => {
+		const gov = upsertLead({ name: 'Детская поликлиника № 3', website: 'dp3.ru', source: 'osm', source_id: 'node/9' });
+		const biz = upsertLead({ name: 'Зубная фея', website: 'feya.ru', source: 'manual' });
+		expect(getLead(gov.id)!.excluded).toBeTruthy();
+		expect(listLeads({}).leads.map((l) => l.id)).toEqual([biz.id]);
+		expect(listLeads({ excluded: 'only' }).total).toBe(1);
+
+		setExcluded(gov.id, '');
+		applyExclusions();
+		expect(getLead(gov.id)!.excluded).toBe('');
+		setExcluded(biz.id, 'не наш клиент');
+		expect(listLeads({}).leads.map((l) => l.id)).toEqual([gov.id]);
+	});
+});
+
+describe('CRM', () => {
+	beforeEach(() => useDb(open(':memory:')));
+
+	it('смена этапа пишется в историю, касание обновляет последний контакт', () => {
+		const { id } = upsertLead({ name: 'Ромашка', source: 'manual' });
+		updateLead(id, { status: 'contacted' });
+		addActivity(id, 'call', 'Позвонил, попросили КП на почту');
+		addActivity(id, 'note', 'ЛПР — главврач');
+		const acts = listActivities(id);
+		expect(acts.map((a) => a.kind).sort()).toEqual(['call', 'note', 'status']);
+		expect(acts.find((a) => a.kind === 'status')!.text).toBe('Новый → Написал');
+		expect(getLead(id)!.last_contact_at).toBeGreaterThan(0);
+		expect(listLeads({ status: 'active' }).total).toBe(1);
+	});
+
+	it('кому звонить сегодня', () => {
+		const a = upsertLead({ name: 'Вчерашний', source: 'manual' }).id;
+		const b = upsertLead({ name: 'Завтрашний', source: 'manual' }).id;
+		const c = upsertLead({ name: 'Закрытый', source: 'manual' }).id;
+		setNextContact(a, addDays(-1));
+		setNextContact(b, addDays(1));
+		setNextContact(c, addDays(0));
+		updateLead(c, { status: 'won' });
+		expect(dueLeads(endOfDay()).map((l) => l.id)).toEqual([a]);
+		expect(pipeline()).toMatchObject({ new: 2, won: 1 });
+	});
+
+	it('даты', () => {
+		expect(dayInput(parseDay('2026-10-20'))).toBe('2026-10-20');
+		expect(parseDay('20.10.2026')).toBeNull();
+		expect(dayLabel(addDays(0))).toBe('сегодня');
+		expect(dayLabel(addDays(-3))).toBe('просрочено на 3 дн.');
 	});
 });

@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { page } from '$app/state';
-	import { LEAD_STATUSES, SITE_STATUSES, SOURCES } from '#lib/constants.js';
+	import { LEAD_STATUSES, SITE_STATUSES } from '#lib/constants.js';
+	import { dayLabel, daysFromToday } from '#lib/dates.js';
 	import type { PageProps } from './$types';
 
 	let { data }: PageProps = $props();
@@ -23,11 +24,19 @@
 <div class="stack">
 	<div>
 		<h1>Лиды</h1>
-		<p class="muted">{data.total} {data.total === 1 ? 'бизнес' : 'бизнесов'}{data.filter.search ? ' из выбранного поиска' : ''}</p>
+		<p class="muted">
+			{data.total} {data.total === 1 ? 'бизнес' : 'бизнесов'}{data.filter.search ? ' из выбранного поиска' : ''}
+			{#if data.filter.excluded}
+				· показаны отсеянные · <a href="/leads">к обычному списку</a>
+			{:else if data.excludedCount}
+				· <a href="/leads?excluded=only">отсеяно {data.excludedCount}</a>
+			{/if}
+		</p>
 	</div>
 
 	<form class="card filters" method="get">
 		{#if data.filter.search}<input type="hidden" name="search" value={data.filter.search} />{/if}
+		{#if data.filter.excluded}<input type="hidden" name="excluded" value="only" />{/if}
 		<label class="grow">
 			Поиск
 			<input name="q" value={data.filter.q ?? ''} placeholder="название, адрес, телефон, сайт, заметки" />
@@ -60,7 +69,16 @@
 			Этап
 			<select name="status" value={data.filter.status ?? ''} onchange={submit}>
 				<option value="">Все</option>
+				<option value="active">В работе</option>
 				{#each Object.entries(LEAD_STATUSES) as [k, v] (k)}<option value={k}>{v}</option>{/each}
+			</select>
+		</label>
+		<label>
+			Порядок
+			<select name="sort" value={data.filter.sort ?? 'score'} onchange={submit}>
+				<option value="score">Сначала худшие сайты</option>
+				<option value="next">По дате контакта</option>
+				<option value="recent">Недавно изменённые</option>
 			</select>
 		</label>
 		<button>Показать</button>
@@ -78,7 +96,7 @@
 							<th>Сайт</th>
 							<th>Балл</th>
 							<th>Этап</th>
-							<th>Источник</th>
+							<th>Связаться</th>
 						</tr>
 					</thead>
 					<tbody>
@@ -108,7 +126,11 @@
 									{/if}
 								</td>
 								<td><span class="badge {l.status === 'new' ? '' : 'ok'}">{LEAD_STATUSES[l.status]}</span></td>
-								<td class="muted small">{SOURCES[l.source] ?? l.source}</td>
+								<td class="small nowrap">
+									{#if l.next_contact_at}
+										<span class:overdue={daysFromToday(l.next_contact_at) < 0}>{dayLabel(l.next_contact_at)}</span>
+									{:else}<span class="muted">—</span>{/if}
+								</td>
 							</tr>
 						{/each}
 					</tbody>
@@ -152,6 +174,13 @@
 	.name {
 		font-weight: 600;
 		color: var(--text);
+	}
+	.nowrap {
+		white-space: nowrap;
+	}
+	.overdue {
+		color: var(--danger);
+		font-weight: 600;
 	}
 	.problem {
 		font-size: 12px;
