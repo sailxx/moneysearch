@@ -12,7 +12,7 @@ const { chromium } = await import('playwright');
 
 const svg = readFileSync(resolve(root, 'tools/icon/icon.svg'), 'utf8');
 // Квадрат без скругления: Android и iOS сами обрезают иконку по своей маске.
-const square = svg.replaceAll('rx="112"', 'rx="0"').replace(/<rect[^>]*rx="110\.5"[^>]*\/>/, '');
+const square = svg.replaceAll('rx="112"', 'rx="0"').replace(/<rect[^>]*rx="109"[^>]*\/>/, '');
 // Maskable: знак в безопасной зоне (центральные 80%).
 const maskable = square.replace('<g id="mark">', '<g id="mark" transform="translate(256 256) scale(0.78) translate(-256 -256)">');
 
