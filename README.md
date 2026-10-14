@@ -14,6 +14,8 @@ npm run dev -- --port 5180
 
 Рабочий режим — `npm start`: собирает и запускает на 127.0.0.1:5180 (в локальную сеть не смотрит, снаружи — только через туннель). Автозапуск при входе в Windows: `powershell -ExecutionPolicy Bypass -File scripts/autostart.ps1` (выключить — с `-Remove`), журнал — `data/server.log`.
 
+Иконка на Windows: `powershell -ExecutionPolicy Bypass -File scripts/shortcut.ps1` — ярлык «Moneysearch» на рабочем столе и в «Пуске» (`-Remove` убирает). Ярлык (`scripts/open.ps1`) запускает сервер, если он не работает, и открывает приложение отдельным окном Chrome/Edge. На Android: открыть адрес Tailscale в Chrome → ⋮ → «Установить приложение» (сайт — PWA, `static/manifest.webmanifest`). Иконки генерирует `node tools/icon/build.mjs` из `tools/icon/icon.svg`, PNG/ICO руками не править.
+
 Открыть http://localhost:5180. С самого ПК вход не нужен; снаружи (через Cloudflare Tunnel) — вход через Google, настраивается на странице «Настройки».
 
 База — `data/moneysearch.db` (SQLite, в git не попадает). Другой путь — переменная `MONEYSEARCH_DB`.

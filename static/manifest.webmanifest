@@ -1,0 +1,17 @@
+{
+	"name": "Moneysearch",
+	"short_name": "Moneysearch",
+	"description": "Поиск бизнесов с плохими сайтами",
+	"lang": "ru",
+	"id": "/",
+	"start_url": "/today",
+	"scope": "/",
+	"display": "standalone",
+	"background_color": "#0a140d",
+	"theme_color": "#0a140d",
+	"icons": [
+		{ "src": "/icons/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+		{ "src": "/icons/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+		{ "src": "/icons/maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+	]
+}
