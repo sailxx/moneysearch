@@ -1,1 +1,63 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><title>Moneysearch</title><rect width="64" height="64" rx="14" fill="#138a43"/><circle cx="28" cy="28" r="14" fill="none" stroke="#fff" stroke-width="6"/><path d="M38 38l12 12" stroke="#fff" stroke-width="7" stroke-linecap="round"/></svg>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+	<title>Moneysearch</title>
+	<defs>
+		<!-- Фон: почти чёрный с зелёным оттенком -->
+		<linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+			<stop offset="0" stop-color="#14261a"/>
+			<stop offset="1" stop-color="#060a07"/>
+		</linearGradient>
+		<!-- Свечение за линзой -->
+		<radialGradient id="glow" cx="0.43" cy="0.43" r="0.5">
+			<stop offset="0" stop-color="#2fd36e" stop-opacity="0.55"/>
+			<stop offset="0.55" stop-color="#1a9a4c" stop-opacity="0.16"/>
+			<stop offset="1" stop-color="#1a9a4c" stop-opacity="0"/>
+		</radialGradient>
+		<!-- Оправа и ручка -->
+		<linearGradient id="ring" x1="0" y1="0" x2="1" y2="1">
+			<stop offset="0" stop-color="#9dffbf"/>
+			<stop offset="0.45" stop-color="#2fd36e"/>
+			<stop offset="1" stop-color="#0f7a3a"/>
+		</linearGradient>
+		<!-- Стекло -->
+		<radialGradient id="glass" cx="0.35" cy="0.3" r="0.85">
+			<stop offset="0" stop-color="#1d3a26"/>
+			<stop offset="1" stop-color="#0a140d"/>
+		</radialGradient>
+		<!-- Золото для ₽ -->
+		<linearGradient id="gold" x1="0" y1="0" x2="0" y2="1">
+			<stop offset="0" stop-color="#fff1b0"/>
+			<stop offset="0.5" stop-color="#ffd25a"/>
+			<stop offset="1" stop-color="#e79a12"/>
+		</linearGradient>
+		<filter id="soft" x="-30%" y="-30%" width="160%" height="160%">
+			<feGaussianBlur stdDeviation="10"/>
+		</filter>
+	</defs>
+	<!-- BG -->
+	<rect id="tile" width="512" height="512" rx="112" fill="url(#bg)"/>
+	<rect width="512" height="512" rx="112" fill="url(#glow)"/>
+	<rect x="1.5" y="1.5" width="509" height="509" rx="110.5" fill="none" stroke="#fff" stroke-opacity="0.07" stroke-width="3"/>
+	<g id="mark">
+		<!-- Ручка -->
+		<path d="M316 316l96 96" stroke="#000" stroke-opacity="0.45" stroke-width="66" stroke-linecap="round" transform="translate(0 10)" filter="url(#soft)"/>
+		<path d="M316 316l96 96" stroke="url(#ring)" stroke-width="58" stroke-linecap="round"/>
+		<path d="M330 316l78 78" stroke="#fff" stroke-opacity="0.28" stroke-width="10" stroke-linecap="round"/>
+		<!-- Линза -->
+		<circle cx="222" cy="222" r="128" fill="#000" fill-opacity="0.5" transform="translate(0 12)" filter="url(#soft)"/>
+		<circle cx="222" cy="222" r="128" fill="url(#glass)"/>
+		<circle cx="222" cy="222" r="128" fill="none" stroke="url(#ring)" stroke-width="34"/>
+		<!-- ₽ со свечением -->
+		<g fill="none" stroke-linecap="round" stroke-linejoin="round">
+			<g stroke="#ffcf4a" stroke-opacity="0.55" stroke-width="30" filter="url(#soft)">
+				<path d="M200 288V160h40a36 36 0 0 1 0 72h-64"/>
+				<path d="M176 262h70"/>
+			</g>
+			<g stroke="url(#gold)" stroke-width="26">
+				<path d="M200 288V160h40a36 36 0 0 1 0 72h-64"/>
+				<path d="M176 262h70"/>
+			</g>
+		</g>
+		<!-- Блик на стекле -->
+		<path d="M146 186a86 86 0 0 1 52-56" fill="none" stroke="#fff" stroke-opacity="0.35" stroke-width="12" stroke-linecap="round"/>
+	</g>
+</svg>

@@ -1,0 +1,40 @@
+<!doctype html>
+<html lang="ru">
+	<head>
+		<meta charset="utf-8" />
+		<title>Moneysearch — запуск</title>
+		<link rel="icon" href="../tools/icon/icon.svg" />
+		<style>
+			html, body { height: 100%; margin: 0; }
+			body {
+				display: grid; place-items: center; text-align: center;
+				background: #111311; color: #e8ebe7;
+				font: 15px/1.5 'Segoe UI', system-ui, sans-serif;
+			}
+			img { width: 112px; height: 112px; animation: pulse 1.6s ease-in-out infinite; }
+			p { color: #9aa198; margin: 20px 0 0; }
+			@keyframes pulse { 50% { transform: scale(0.94); opacity: 0.8; } }
+		</style>
+	</head>
+	<body>
+		<div>
+			<img src="../tools/icon/icon.svg" alt="" />
+			<p>Запускаю Moneysearch… <span id="t"></span></p>
+		</div>
+		<script>
+			// Ждём сервер (сборка при запуске занимает до минуты) и переходим на него.
+			const start = Date.now();
+			async function poll() {
+				try {
+					await fetch('http://localhost:5180/manifest.webmanifest', { mode: 'no-cors', cache: 'no-store' });
+					location.replace('http://localhost:5180/today');
+					return;
+				} catch {}
+				const s = Math.round((Date.now() - start) / 1000);
+				document.getElementById('t').textContent = s > 3 ? s + ' с' : '';
+				setTimeout(poll, 1000);
+			}
+			poll();
+		</script>
+	</body>
+</html>
