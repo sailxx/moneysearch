@@ -1,11 +1,18 @@
 <script lang="ts">
 	import { enhance } from '$app/forms';
 	import { invalidateAll } from '$app/navigation';
+	import { page } from '$app/state';
 	import type { PageProps } from './$types';
 
 	let { data, form }: PageProps = $props();
 
 	let busy = $state(false);
+
+	// «+ Новый поиск» в шапке ведёт сюда с #new — сразу ставим курсор в город.
+	let city: HTMLInputElement | undefined = $state();
+	$effect(() => {
+		if (page.url.hash === '#new') city?.focus();
+	});
 
 	const labelOf = (id: string | null) => data.categories.find((c) => c.id === id)?.label;
 	const running = $derived(data.searches.some((s) => s.status === 'queued' || s.status === 'running'));
@@ -40,11 +47,11 @@
 		</p>
 	</div>
 
-	<div class="stats">
-		<a class="card stat" href="/leads"><b>{n(data.stats.total)}</b><span>всего лидов</span></a>
-		<a class="card stat" href="/leads?site=with"><b>{n(data.stats.with_site)}</b><span>с сайтом</span></a>
-		<a class="card stat bad" href="/leads?site=bad"><b>{n(data.stats.bad)}</b><span>с плохим сайтом</span></a>
-		<a class="card stat" href="/leads?status=active&sort=next"><b>{n(data.stats.in_work)}</b><span>в работе</span></a>
+	<div class="kpis">
+		<a class="kpi" href="/leads"><b>{n(data.stats.total)}</b><span>всего лидов</span></a>
+		<a class="kpi" href="/leads?site=with"><b>{n(data.stats.with_site)}</b><span>с сайтом</span></a>
+		<a class="kpi bad" href="/leads?site=bad"><b>{n(data.stats.bad)}</b><span>с плохим сайтом</span></a>
+		<a class="kpi hot" href="/leads?status=active&sort=next"><b>{n(data.stats.in_work)}</b><span>в работе</span></a>
 	</div>
 
 	<section class="card checker">
@@ -83,6 +90,7 @@
 	</section>
 
 	<form
+		id="new"
 		class="card"
 		method="post"
 		action="?/search"
@@ -97,7 +105,7 @@
 		<div class="row">
 			<label class="grow">
 				Город
-				<input name="city" placeholder="Казань" required autocomplete="off" />
+				<input name="city" placeholder="Казань" required autocomplete="off" bind:this={city} />
 			</label>
 			<label class="grow">
 				Ниша
@@ -171,24 +179,6 @@
 </div>
 
 <style>
-	.stats {
-		display: grid;
-		grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
-		gap: 12px;
-	}
-	.stat {
-		display: grid;
-		gap: 2px;
-		padding: 16px 20px;
-		color: var(--text);
-	}
-	.stat:hover {
-		text-decoration: none;
-		border-color: var(--accent);
-	}
-	.stat.bad b {
-		color: var(--danger);
-	}
 	.checker {
 		display: flex;
 		gap: 16px;
@@ -200,14 +190,6 @@
 	}
 	.checker p {
 		margin: 0;
-	}
-	.stat b {
-		font-size: 26px;
-		line-height: 1.1;
-	}
-	.stat span {
-		color: var(--muted);
-		font-size: 13px;
 	}
 	form.card .notice {
 		margin: 12px 0 0;

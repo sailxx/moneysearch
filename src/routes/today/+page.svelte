@@ -78,15 +78,16 @@
 	}
 	.stage {
 		display: grid;
-		padding: 12px 16px;
+		padding: 14px 18px;
 		color: var(--text);
 	}
 	.stage:hover {
 		text-decoration: none;
-		border-color: var(--accent);
+		background: var(--surface-2);
 	}
 	.stage b {
-		font-size: 22px;
+		font: 600 28px/1.2 var(--font-num);
+		letter-spacing: -0.03em;
 	}
 	.stage span {
 		font-size: 13px;
