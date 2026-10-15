@@ -7,6 +7,7 @@ import {
 	facets,
 	filterFromUrl,
 	getLead,
+	leadStats,
 	listLeads,
 	PAGE_SIZE,
 	setExcluded,
@@ -24,6 +25,7 @@ export const load: PageServerLoad = ({ url }) => {
 		total,
 		filter,
 		facets: facets(),
+		stats: leadStats(filter.threshold),
 		excludedCount: excludedCount(),
 		pageSize: PAGE_SIZE
 	};
