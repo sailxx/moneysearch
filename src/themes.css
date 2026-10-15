@@ -1,0 +1,90 @@
+@import '@fontsource-variable/jetbrains-mono';
+@import '@fontsource-variable/inter';
+
+/* Оформление: data-mode (dark | light) и data-accent (orange | green) на <html>, выбор хранится в localStorage. */
+
+:root {
+	--mono: 'JetBrains Mono Variable', 'JetBrains Mono', 'Cascadia Mono', Consolas, monospace;
+	--sans: 'Inter Variable', Inter, 'Segoe UI', system-ui, sans-serif;
+	--font: var(--sans);
+	--font-num: var(--mono);
+	--radius: 24px;
+	--radius-sm: 16px;
+}
+
+:root[data-mode='dark'] {
+	--bg: #000000;
+	--surface: #111113;
+	--surface-2: #1c1c1f;
+	--text: #ffffff;
+	--muted: #86868d;
+	--border: #1f1f23;
+	--danger: #ff5c54;
+	--danger-soft: #2f1214;
+	--warn: #ffb02e;
+	--warn-soft: #2e2008;
+	--ok: #34d17a;
+	--ok-soft: #0f2a1a;
+	--shadow: 0 0 0 1px rgb(255 255 255 / 0.02);
+	--glow-alpha: 0.35;
+	color-scheme: dark;
+}
+
+:root[data-mode='light'] {
+	--bg: #f2f2f4;
+	--surface: #ffffff;
+	--surface-2: #ebebee;
+	--text: #0b0b0c;
+	--muted: #6e6e75;
+	--border: #e2e2e6;
+	--danger: #d6362c;
+	--danger-soft: #fce7e5;
+	--warn: #a66300;
+	--warn-soft: #fbefd9;
+	--ok: #1c8a4b;
+	--ok-soft: #e0f3e7;
+	--shadow: 0 1px 2px rgb(0 0 0 / 0.04), 0 6px 20px rgb(0 0 0 / 0.05);
+	--glow-alpha: 0.28;
+	color-scheme: light;
+}
+
+:root[data-mode='dark'][data-accent='orange'] {
+	--accent: #ff9533;
+	--accent-text: #000000;
+	--accent-soft: #2a1807;
+	--glow: 255 149 51;
+}
+:root[data-mode='light'][data-accent='orange'] {
+	--accent: #ec7a12;
+	--accent-text: #ffffff;
+	--accent-soft: #fdecdb;
+	--glow: 236 122 18;
+}
+:root[data-mode='dark'][data-accent='green'] {
+	--accent: #34d17a;
+	--accent-text: #000000;
+	--accent-soft: #0f2a1a;
+	--glow: 52 209 122;
+}
+:root[data-mode='light'][data-accent='green'] {
+	--accent: #17924d;
+	--accent-text: #ffffff;
+	--accent-soft: #dff2e6;
+	--glow: 23 146 77;
+}
+
+button,
+.button {
+	border-radius: 999px;
+}
+button:not(.secondary):not(.danger):not(.link):not(.tab):not(.plain),
+.button:not(.secondary) {
+	box-shadow: 0 0 22px rgb(var(--glow) / var(--glow-alpha));
+}
+h1 {
+	letter-spacing: -0.02em;
+	font-weight: 700;
+}
+.card {
+	padding: 24px;
+}

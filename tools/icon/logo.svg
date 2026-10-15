@@ -1,14 +1,5 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 160">
 	<title>Moneysearch</title>
-	<defs>
-		<linearGradient id="wordgold" x1="0" y1="0" x2="0" y2="1">
-			<stop offset="0" stop-color="#fff4cc"/>
-			<stop offset="0.45" stop-color="#d9b25a"/>
-			<stop offset="0.55" stop-color="#9a7228"/>
-			<stop offset="1" stop-color="#e7c770"/>
-		</linearGradient>
-	</defs>
 	<image href="icon.svg" x="0" y="0" width="160" height="160"/>
-	<text x="196" y="106" font-family="'Golos Text','Segoe UI',system-ui,sans-serif" font-size="68" font-weight="900" letter-spacing="6" fill="#f5f5f3">MONEY<tspan fill="url(#wordgold)">SEARCH</tspan></text>
-	<rect x="198" y="126" width="48" height="3" fill="#d9b25a"/>
+	<text x="196" y="106" font-family="'Golos Text','Segoe UI',system-ui,sans-serif" font-size="68" font-weight="900" letter-spacing="5.4" fill="#fff">MONEY<tspan fill="#8a8a8a">SEARCH</tspan></text>
 </svg>

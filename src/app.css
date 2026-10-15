@@ -1,3 +1,5 @@
+@import './themes.css';
+
 :root {
 	--bg: #f6f7f5;
 	--surface: #ffffff;
@@ -12,7 +14,12 @@
 	--danger-soft: #fbe9e7;
 	--warn: #a86500;
 	--warn-soft: #fdf1dc;
+	--ok: #138a43;
+	--ok-soft: #e3f4e8;
 	--radius: 10px;
+	--radius-sm: 8px;
+	--font: Inter, 'Segoe UI', system-ui, -apple-system, sans-serif;
+	--font-num: var(--font);
 	--shadow: 0 1px 2px rgb(0 0 0 / 0.04), 0 2px 8px rgb(0 0 0 / 0.04);
 	color-scheme: light;
 }
@@ -49,7 +56,7 @@ body {
 	margin: 0;
 	background: var(--bg);
 	color: var(--text);
-	font: 15px/1.5 Inter, 'Segoe UI', system-ui, -apple-system, sans-serif;
+	font: 15px/1.5 var(--font);
 }
 
 a {
@@ -103,7 +110,7 @@ textarea {
 	color: var(--text);
 	background: var(--surface);
 	border: 1px solid var(--border);
-	border-radius: 8px;
+	border-radius: var(--radius-sm);
 	padding: 8px 10px;
 	min-width: 0;
 	width: 100%;
@@ -130,7 +137,7 @@ button,
 	justify-content: center;
 	gap: 6px;
 	border: 1px solid transparent;
-	border-radius: 8px;
+	border-radius: var(--radius-sm);
 	padding: 8px 16px;
 	background: var(--accent);
 	color: var(--accent-text);
@@ -177,8 +184,8 @@ button.link {
 	white-space: nowrap;
 }
 .badge.ok {
-	background: var(--accent-soft);
-	color: var(--accent);
+	background: var(--ok-soft);
+	color: var(--ok);
 }
 .badge.warn {
 	background: var(--warn-soft);
@@ -190,7 +197,7 @@ button.link {
 }
 
 .notice {
-	border-radius: 8px;
+	border-radius: var(--radius-sm);
 	padding: 10px 14px;
 	background: var(--accent-soft);
 	color: var(--text);
@@ -245,9 +252,10 @@ tbody tr:hover {
 	min-width: 36px;
 	height: 28px;
 	padding: 0 8px;
-	border-radius: 8px;
+	border-radius: var(--radius-sm);
 	font-weight: 700;
 	font-variant-numeric: tabular-nums;
+	font-family: var(--font-num);
 	background: var(--surface-2);
 }
 .score.bad {
@@ -259,6 +267,6 @@ tbody tr:hover {
 	color: var(--warn);
 }
 .score.ok {
-	background: var(--accent-soft);
-	color: var(--accent);
+	background: var(--ok-soft);
+	color: var(--ok);
 }

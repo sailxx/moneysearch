@@ -2,12 +2,25 @@
 <html lang="ru">
 	<head>
 		<meta charset="utf-8" />
+		<script>
+			// Тема до отрисовки, чтобы не мигало: режим и акцент из localStorage, иначе — системный режим и оранжевый.
+			(function () {
+				var d = document.documentElement.dataset,
+					mode,
+					accent;
+				try {
+					mode = localStorage.getItem('ms-mode');
+					accent = localStorage.getItem('ms-accent');
+				} catch (e) {}
+				d.mode = mode || (matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark');
+				d.accent = accent || 'orange';
+			})();
+		</script>
 		<meta name="viewport" content="width=device-width, initial-scale=1" />
 		<meta name="text-scale" content="scale" />
 		<link rel="manifest" href="/manifest.webmanifest" />
 		<link rel="apple-touch-icon" href="/icons/apple-touch-icon.png" />
-		<meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)" />
-		<meta name="theme-color" content="#191c19" media="(prefers-color-scheme: dark)" />
+		<meta name="theme-color" content="#111113" />
 		<meta name="mobile-web-app-capable" content="yes" />
 		<meta name="apple-mobile-web-app-title" content="Moneysearch" />
 		%sveltekit.head%
