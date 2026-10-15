@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { enhance } from '$app/forms';
+	import { ACCENTS, setAccent, setMode, theme } from '#lib/theme.svelte.js';
 	import type { PageProps } from './$types';
 
 	let { data, form }: PageProps = $props();
@@ -18,6 +19,30 @@
 		<h1>Настройки</h1>
 		<p class="muted">Всё хранится только в базе на этом ПК.</p>
 	</div>
+
+	<section class="card stack">
+		<h2>Оформление</h2>
+		<p class="small muted">Запоминается в этом браузере. Режим можно переключать и кнопкой справа сверху.</p>
+		<div class="two">
+			<div class="pick" role="radiogroup" aria-label="Режим">
+				<span class="small muted">Режим</span>
+				<div class="seg">
+					<button class="plain" class:on={theme.mode === 'dark'} role="radio" aria-checked={theme.mode === 'dark'} onclick={() => setMode('dark')}>Тёмный</button>
+					<button class="plain" class:on={theme.mode === 'light'} role="radio" aria-checked={theme.mode === 'light'} onclick={() => setMode('light')}>Светлый</button>
+				</div>
+			</div>
+			<div class="pick" role="radiogroup" aria-label="Акцент">
+				<span class="small muted">Акцент</span>
+				<div class="seg">
+					{#each ACCENTS as a (a.id)}
+						<button class="plain" class:on={theme.accent === a.id} role="radio" aria-checked={theme.accent === a.id} onclick={() => setAccent(a.id)}
+							><span class="swatch {a.id}"></span>{a.label}</button
+						>
+					{/each}
+				</div>
+			</div>
+		</div>
+	</section>
 
 	<form class="card stack" method="post" action="?/save" use:enhance={() => ({ update }) => update({ reset: false })}>
 		<input type="hidden" name="section" value="studio" />
@@ -212,6 +237,39 @@
 		.two {
 			grid-template-columns: 1fr;
 		}
+	}
+	.pick {
+		display: grid;
+		gap: 6px;
+	}
+	.seg {
+		display: flex;
+		gap: 4px;
+		padding: 4px;
+		border-radius: 999px;
+		background: var(--surface-2);
+	}
+	.seg button {
+		flex: 1;
+		background: none;
+		color: var(--muted);
+		padding: 6px 12px;
+	}
+	.seg button.on {
+		background: var(--surface);
+		color: var(--text);
+		box-shadow: var(--shadow);
+	}
+	.swatch {
+		width: 10px;
+		height: 10px;
+		border-radius: 50%;
+	}
+	.swatch.orange {
+		background: #ff9533;
+	}
+	.swatch.green {
+		background: #34d17a;
 	}
 	.tpl-head {
 		display: flex;

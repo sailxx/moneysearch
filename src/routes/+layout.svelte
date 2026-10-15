@@ -2,6 +2,8 @@
 	import '../app.css';
 	import favicon from '#lib/assets/favicon.svg';
 	import { page } from '$app/state';
+	import { loadTheme, setMode, theme } from '#lib/theme.svelte.js';
+	import { onMount } from 'svelte';
 	import type { LayoutProps } from './$types';
 
 	let { children, data }: LayoutProps = $props();
@@ -14,6 +16,8 @@
 		{ href: '/import', label: 'Добавить' },
 		{ href: '/settings', label: 'Настройки' }
 	];
+
+	onMount(loadTheme);
 
 	const active = (href: string) =>
 		href === '/' ? page.url.pathname === '/' : page.url.pathname.startsWith(href);
@@ -47,6 +51,24 @@
 						<button class="link">Выйти</button>
 					</form>
 				{/if}
+				<button
+					class="mode plain"
+					onclick={() => setMode(theme.mode === 'dark' ? 'light' : 'dark')}
+					title={theme.mode === 'dark' ? 'Светлая тема' : 'Тёмная тема'}
+					aria-label={theme.mode === 'dark' ? 'Включить светлую тему' : 'Включить тёмную тему'}
+				>
+					{#if theme.mode === 'dark'}
+						<svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"
+							><circle cx="12" cy="12" r="4.5" /><path
+								d="M12 2v2.5M12 19.5V22M2 12h2.5M19.5 12H22M4.9 4.9l1.8 1.8M17.3 17.3l1.8 1.8M4.9 19.1l1.8-1.8M17.3 6.7l1.8-1.8"
+							/></svg
+						>
+					{:else}
+						<svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"
+							><path d="M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5Z" /></svg
+						>
+					{/if}
+				</button>
 			</div>
 		</div>
 	</header>
@@ -132,6 +154,24 @@
 		display: flex;
 		gap: 12px;
 		align-items: center;
+	}
+	.mode {
+		width: 36px;
+		height: 36px;
+		padding: 0;
+		background: var(--surface-2);
+		color: var(--text);
+		border: 1px solid var(--border);
+	}
+	.mode:hover {
+		color: var(--accent);
+	}
+	.mode svg {
+		fill: none;
+		stroke: currentColor;
+		stroke-width: 1.8;
+		stroke-linecap: round;
+		stroke-linejoin: round;
 	}
 	main {
 		max-width: 1200px;
