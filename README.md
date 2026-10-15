@@ -11,11 +11,32 @@
 
 <br>
 
+**1️⃣ Подготовь компьютер**
+Нужен [Node.js 24](https://nodejs.org/) — больше ничего ставить не надо.
+
+**2️⃣ Установи**
 ```bash
 npm install
 npm run browsers
-npm start        # http://localhost:5180
 ```
+Вторая команда один раз скачивает браузер, которым сервис проверяет сайты.
+
+**3️⃣ Запусти**
+```bash
+npm start
+```
+
+**4️⃣ Открой** 🌐 http://localhost:5180
+С этого же компьютера вход не нужен.
+
+<br>
+
+**✨ По желанию**
+
+- 🖥 **Ярлык и иконка** — `powershell -ExecutionPolicy Bypass -File scripts/shortcut.ps1`: ярлык «Moneysearch» на рабочем столе и в «Пуске».
+- 🔁 **Запуск вместе с Windows** — `powershell -ExecutionPolicy Bypass -File scripts/autostart.ps1`.
+- 📱 **С телефона** — через Tailscale: `tailscale serve --bg 5180`, затем открыть выданный адрес в Chrome и выбрать «Установить приложение».
+- 🤖 **Умные письма** — поставь Ollama, и сервис оценит дизайн сайтов по скриншотам и перепишет тексты.
 
 Подробнее — в [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md).
 
