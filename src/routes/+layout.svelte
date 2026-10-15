@@ -43,9 +43,7 @@
 				{/each}
 			</nav>
 			<div class="user small">
-				{#if data.user.local}
-					<span class="muted" title="Открыто прямо с этого ПК — вход не нужен">Этот ПК</span>
-				{:else}
+				{#if !data.user.local}
 					<span class="muted">{data.user.email}</span>
 					<form method="post" action="/auth/logout">
 						<button class="link">Выйти</button>
