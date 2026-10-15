@@ -1,4 +1,5 @@
-// Плашки README: чёрный фон, зелёный акцент приложения (#2fb565), Golos Text и JetBrains Mono.
+// Плашки README в стиле bakatkin-prod.ru: светло-серый фон, чёрный плотный гротеск, контурные «таблетки», красный акцент.
+// Без градиентов и свечений. Шрифт Golos Text (урезается под текст).
 // Запуск: cd tools/readme && npm install && node build.mjs  → assets/readme/*.svg
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -6,57 +7,79 @@ import { createKit } from './kit.mjs';
 
 const DIR = path.dirname(fileURLToPath(import.meta.url));
 const OUT = path.resolve(DIR, '../../assets/readme');
-const G = '#2FB565';
 const K = createKit({
   golos: path.join(DIR, '.font/golos.ttf'),
   mono: path.join(DIR, '.font/jbmono.ttf'),
-  accent: { hi: G, grad: ['#8CF0B3', G], on: '#06210F', glow: G, glowOpacity: 0.16, glow2: '#A6F23A', btn: ['#52D985', '#25A055'] },
+  accent: { hi: '#111', grad: ['#111', '#111'], on: '#fff', glow: '#111', btn: ['#111', '#111'] },
 });
-const { P, T, card, chip, lines, wrap, fitText, delay, svg } = K;
+const { T, lines, wrap, fitText, fitSize, width, one } = K;
 
-function hero() {
-  let b = `<g class="r">${chip(40, 40, 'Личный сервис · бесплатно · локально').s}</g>`;
-  b += `<g class="r" ${delay(1)}>${lines(40, 128, [K.one('Moneysearch')], { size: 48, weight: 800, lh: 54, spacing: '-1.4' })}</g>`;
-  b += `<g class="r" ${delay(2)}>${lines(40, 172, wrap('Находит бизнесы с плохим сайтом и ведёт каждого до договора.', 520, 18, 500), { size: 18, weight: 500, lh: 28, fill: P.muted })}</g>`;
-  // кольцо оценки сайта
-  b += `<g class="r" ${delay(3)}><ellipse cx="740" cy="120" rx="150" ry="120" fill="url(#g1)"/><g transform="translate(740 116)">
-<circle r="62" fill="none" stroke="#1d1d1d" stroke-width="12"/><g transform="rotate(-90)"><circle class="arc" r="62" fill="none" stroke="url(#tg)" stroke-width="12" stroke-linecap="round"/></g>
-<text class="m" y="6" text-anchor="middle" font-size="34" font-weight="700" letter-spacing="-1">${T('84')}</text>
-<text class="m" y="92" text-anchor="middle" font-size="9" font-weight="600" letter-spacing="1.4" fill="${P.dim}">${T('ЧЕМ ВЫШЕ, ТЕМ ХУЖЕ САЙТ')}</text></g></g>`;
-  const css = '.arc{stroke-dasharray:390;stroke-dashoffset:62;animation:fill 1.8s cubic-bezier(.2,.8,.2,1) .4s backwards}@keyframes fill{from{stroke-dashoffset:390}}@media (prefers-reduced-motion:reduce){.arc{animation:none}}';
-  return svg(880, 248, 'Moneysearch — находит бизнесы с плохим сайтом и ведёт каждого до договора', b + `<style>${css}</style>`);
+const BG = '#F2F2F2', INK = '#111111', MUTED = '#767676', LINE = '#C9C9C9', RED = '#E5241B';
+
+// плоская плашка: фон, рамка, шрифты
+const flat = (w, h, label, body) => (fg, fm) => `<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${h}" viewBox="0 0 ${w} ${h}" role="img" aria-label="${label.replace(/"/g, '&quot;')}">
+<style>${K.fontCss(fg, fm)}
+svg{fill:${INK}}</style>
+<rect width="${w}" height="${h}" rx="24" fill="${BG}"/>
+${body}
+</svg>
+`;
+
+// контурная «таблетка» с плюсом, как «запись на консультацию»
+function pill(x, y, text, { plus = true } = {}) {
+  const w = Math.round(width(text, 15, 600) + (plus ? 62 : 40));
+  const s = `<rect x="${x + .5}" y="${y + .5}" width="${w}" height="40" rx="14" fill="#fff" stroke="${LINE}"/>
+<text x="${x + 20}" y="${y + 25.5}" font-size="15" font-weight="600" letter-spacing="-.2">${T(text)}</text>` +
+    (plus ? `<path d="M${x + w - 24} ${y + 14}v12M${x + w - 30} ${y + 20}h12" stroke="${INK}" stroke-width="1.8" stroke-linecap="round"/>` : '');
+  return { s, w };
 }
 
-// четыре шага в ряд
+function hero() {
+  const W = 880;
+  let b = `<text x="40" y="52" font-size="16" font-weight="700" letter-spacing="-.2">${T('M-SEARCH')}</text>`;
+  b += `<text x="840" y="52" font-size="14" font-weight="500" text-anchor="end" fill="${MUTED}">${T('личный сервис · бесплатно · локально')}</text>`;
+  b += pill(40, 92, 'поиск клиентов').s;
+  // красный «чат»-пузырь с описанием
+  const ls = wrap('Находит бизнесы с плохим сайтом и ведёт каждого до договора.', 290, 15, 500);
+  const bh = ls.length * 20 + 28;
+  b += `<path d="M520 ${92} h300 a14 14 0 0 1 14 14 v${bh - 14} a14 14 0 0 1 -14 14 h-262 l-22 14 v-14 h-16 a14 14 0 0 1 -14 -14 v${-(bh - 14)} a14 14 0 0 1 14 -14z" fill="${RED}" transform="translate(0 0)"/>`;
+  b += lines(540, 92 + 31, ls, { size: 15, weight: 500, lh: 20, fill: '#fff' });
+  const ts = fitSize(['MONEYSEARCH'], 800, 160, 500, { ls: -6 });
+  b += `<text x="34" y="${92 + bh + 14 + ts * 0.74}" font-size="${ts}" font-weight="500" letter-spacing="-${(ts * 0.045).toFixed(1)}">${T('MONEYSEARCH')}</text>`;
+  const H = Math.round(92 + bh + 14 + ts * 0.74 + 40);
+  return flat(W, H, 'Moneysearch — находит бизнесы с плохим сайтом и ведёт каждого до договора', b);
+}
+
 const STEPS = [
-  ['01', 'Поиск', 'Бизнесы из OSM по городу и нише'],
-  ['02', 'Проверка', 'Скорость, адаптив, заявки: балл 0–100'],
+  ['01', 'ПОИСК', 'Бизнесы из OpenStreetMap по городу и нише'],
+  ['02', 'ПРОВЕРКА', 'Скорость, адаптив, заявки: балл 0–100'],
   ['03', 'CRM', 'Этапы, касания, напоминания'],
-  ['04', 'Письмо', 'Текст и PDF-аудит под клиента'],
+  ['04', 'ПИСЬМО', 'Текст и PDF-аудит под клиента'],
 ];
 function steps() {
-  const CW = 194, GAP = 8, H = 112;
+  const CW = 194, GAP = 8, H = 160;
   let b = '';
   STEPS.forEach(([n, t, d], i) => {
     const x = 40 + i * (CW + GAP);
-    b += `<g class="r" ${delay(i)}>${card(x, 24, CW, H)}<text class="m" x="${x + 18}" y="56" font-size="12" font-weight="600" letter-spacing="1.2" fill="${G}">${T(n)}</text>
-${fitText(x + 18, 82, t, CW - 36, { size: 17, weight: 700 })}
-${lines(x + 18, 104, wrap(d, CW - 36, 12.5, 500), { size: 12.5, weight: 500, lh: 16, fill: P.muted })}</g>`;
+    b += `<rect x="${x}" y="24" width="${CW}" height="${H - 24}" rx="16" fill="#fff"/>
+<text x="${x + 20}" y="54" font-size="13" font-weight="600" fill="${RED}">${T(n)}</text>
+${fitText(x + 20, 92, t, CW - 40, { size: 28, weight: 600, spacing: -1.2, fill: INK })}
+${lines(x + 20, 114, wrap(d, CW - 40, 13, 500), { size: 13, weight: 500, lh: 17, fill: MUTED })}`;
   });
-  return svg(880, H + 48, STEPS.map((s) => s[1]).join(', '), b);
+  return flat(880, H + 24, STEPS.map((s) => s[1]).join(', '), b);
 }
 
-// три факта
 const FACTS = [['0 ₽', 'Без платных API и подписок'], ['ПК', 'Всё хранится у тебя, в SQLite'], ['OSM', 'Открытые данные и локальный ИИ']];
 function facts() {
-  const CW = 261, GAP = 8, H = 100;
+  const CW = 261, GAP = 8, H = 118;
   let b = '';
   FACTS.forEach(([v, d], i) => {
     const x = 40 + i * (CW + GAP);
-    b += `<g class="r" ${delay(i)}>${card(x, 24, CW, H)}<text class="m" x="${x + 18}" y="56" font-size="24" font-weight="700" letter-spacing="-1" fill="url(#tg)">${T(v)}</text>
-${fitText(x + 18, 80, d, CW - 36, { size: 13, weight: 500, fill: P.muted })}</g>`;
+    b += `<rect x="${x + .5}" y="24.5" width="${CW}" height="${H - 24}" rx="16" fill="none" stroke="${LINE}"/>
+${fitText(x + 20, 76, v, CW - 40, { size: 38, weight: 600, spacing: -1.6, fill: INK })}
+${fitText(x + 20, 100, d, CW - 40, { size: 13, weight: 500, fill: MUTED })}`;
   });
-  return svg(880, H + 48, FACTS.map((f) => f[1]).join(', '), b);
+  return flat(880, H + 24, FACTS.map((f) => f[1]).join(', '), b);
 }
 
 await K.build(OUT, { ru: () => ({ 'hero.svg': hero(), 'steps.svg': steps(), 'facts.svg': facts() }) });
