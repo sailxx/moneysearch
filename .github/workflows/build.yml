@@ -20,6 +20,8 @@ jobs:
       - run: npm ci
       - name: Проверка типов
         run: npm run check
+      - name: Браузер для тестов
+        run: npx playwright install --with-deps chromium-headless-shell
       - name: Тесты
         run: npm test
       - name: Сборка
