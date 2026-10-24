@@ -21,7 +21,7 @@ jobs:
       - name: Проверка типов
         run: npm run check
       - name: Браузер для тестов
-        run: npx playwright install --with-deps chromium-headless-shell
+        run: npx playwright install-deps chromium-headless-shell && npm run browsers
       - name: Тесты
         run: npm test
       - name: Сборка
