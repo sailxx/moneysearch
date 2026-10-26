@@ -15,6 +15,9 @@ const PROXY_HEADERS = ['cf-connecting-ip', 'x-forwarded-for', 'x-real-ip', 'forw
  */
 export function isLocalRequest(event: RequestEvent): boolean {
 	if (PROXY_HEADERS.some((h) => event.request.headers.has(h))) return false;
+	// Сайт, который проверяет браузер сервиса, может через подмену DNS (DNS rebinding) обратиться к 127.0.0.1:
+	// IP тогда локальный, но в Host стоит чужое имя. Без входа пускаем только по localhost / 127.0.0.1 / [::1]
+	if (!['localhost', '127.0.0.1', '::1'].includes(hostOf(event))) return false;
 	let ip = '';
 	try {
 		ip = event.getClientAddress();
@@ -26,6 +29,14 @@ export function isLocalRequest(event: RequestEvent): boolean {
 
 const isLoopback = (ip: string) => ip === '127.0.0.1' || ip === '::1' || ip === '::ffff:127.0.0.1';
 
+/** Имя из заголовка Host без порта и скобок IPv6, в нижнем регистре. */
+function hostOf(event: RequestEvent): string {
+	return (event.request.headers.get('host') ?? '')
+		.replace(/:\d+$/, '')
+		.replace(/^\[|\]$/g, '')
+		.toLowerCase();
+}
+
 /**
  * Запрос с вашего устройства через `tailscale serve`: Tailscale сам подставляет логин владельца
  * устройства в заголовок и вырезает его из чужих запросов. Сервер слушает только 127.0.0.1,
@@ -34,6 +45,9 @@ const isLoopback = (ip: string) => ip === '127.0.0.1' || ip === '::1' || ip === 
 export function tailscaleUser(event: RequestEvent): string | null {
 	const login = event.request.headers.get('tailscale-user-login');
 	if (!login || event.request.headers.has('cf-connecting-ip')) return null;
+	// Заголовок настоящий только у запросов через tailscale serve, где Host — имя устройства в *.ts.net;
+	// страница чужого сайта через DNS rebinding может поставить такой заголовок сама, но Host у неё другой
+	if (!hostOf(event).endsWith('.ts.net')) return null;
 	try {
 		return isLoopback(event.getClientAddress()) ? login.toLowerCase() : null;
 	} catch {
