@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import { open, useDb } from './db.js';
-import { normalizePhone, normalizeWebsite, phoneKey, websiteHost } from './normalize.js';
+import { isPrivateHost, normalizePhone, normalizeWebsite, phoneKey, websiteHost } from './normalize.js';
+import { isLocalRequest, tailscaleUser } from './auth.js';
 import { applyExclusions, dueLeads, getLead, listLeads, pipeline, setExcluded, setNextContact, updateLead, upsertLead } from './leads.js';
 import { addActivity, listActivities } from './activity.js';
 import { excludeReason } from './exclude.js';
@@ -15,6 +16,13 @@ describe('normalize', () => {
 		expect(normalizeWebsite('mailto:a@b.ru')).toBe('');
 		expect(normalizeWebsite('нет')).toBe('');
 		expect(websiteHost('http://www.clinic.ru/x')).toBe('clinic.ru');
+	});
+	it('адреса внутренней сети не принимаются как сайт', () => {
+		for (const bad of ['http://127.0.0.1:5180/settings', '192.168.0.1', 'http://10.1.2.3', 'http://169.254.169.254/latest', 'http://172.20.0.5', 'http://100.101.102.103', 'http://[::1]:5180', 'router.local', 'nas.lan', 'http://localhost.localdomain'])
+			expect(normalizeWebsite(bad), bad).toBe('');
+		expect(normalizeWebsite('http://172.32.0.1')).toBe('http://172.32.0.1');
+		expect(normalizeWebsite('clinic.ru')).toBe('http://clinic.ru');
+		expect(isPrivateHost('8.8.8.8')).toBe(false);
 	});
 	it('телефон', () => {
 		expect(normalizePhone('8 (843) 123-45-67')).toBe('+7 (843) 123-45-67');
@@ -170,5 +178,24 @@ describe('CRM', () => {
 		expect(parseDay('20.10.2026')).toBeNull();
 		expect(dayLabel(addDays(0))).toBe('сегодня');
 		expect(dayLabel(addDays(-3))).toBe('просрочено на 3 дн.');
+	});
+});
+
+describe('доступ без входа', () => {
+	const ev = (headers: Record<string, string>, ip = '127.0.0.1') =>
+		({ request: new Request('http://x/', { headers }), getClientAddress: () => ip }) as never;
+	it('локальный запрос только по localhost / 127.0.0.1 / [::1]', () => {
+		expect(isLocalRequest(ev({ host: '127.0.0.1:5180' }))).toBe(true);
+		expect(isLocalRequest(ev({ host: 'localhost:5180' }))).toBe(true);
+		expect(isLocalRequest(ev({ host: '[::1]:5180' }, '::1'))).toBe(true);
+		expect(isLocalRequest(ev({ host: 'evil.example:5180' }))).toBe(false); // DNS rebinding
+		expect(isLocalRequest(ev({ host: '127.0.0.1:5180', 'x-forwarded-for': '1.2.3.4' }))).toBe(false);
+		expect(isLocalRequest(ev({ host: '127.0.0.1:5180' }, '192.168.0.5'))).toBe(false);
+	});
+	it('логин Tailscale только с именем устройства *.ts.net', () => {
+		const login = 'owner@example.com';
+		expect(tailscaleUser(ev({ host: 'pc.tail1234.ts.net', 'tailscale-user-login': login }))).toBe(login);
+		expect(tailscaleUser(ev({ host: 'evil.example', 'tailscale-user-login': login }))).toBeNull();
+		expect(tailscaleUser(ev({ host: '127.0.0.1:5180', 'tailscale-user-login': login }))).toBeNull();
 	});
 });

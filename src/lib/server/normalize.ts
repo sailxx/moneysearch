@@ -2,6 +2,26 @@
 
 const firstOf = (raw: string) => raw.split(/[;,\n]/)[0].trim();
 
+/**
+ * Адрес из внутренней сети: IP-адреса 10.x, 127.x, 169.254.x, 172.16–31.x, 192.168.x, 100.64–127.x (Tailscale),
+ * IPv6 loopback / локальные, имена .local, .lan, .internal. Теги OSM правит кто угодно, поэтому сервис
+ * не должен открывать такие адреса своим браузером.
+ */
+export function isPrivateHost(hostname: string): boolean {
+	const h = hostname.toLowerCase().replace(/^\[|\]$/g, '').replace(/\.$/, '');
+	if (/\.(local|lan|internal|localdomain|home\.arpa)$/.test(h) || h === 'localhost' || h.endsWith('.localhost')) return true;
+	const v4 = h.match(/^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/);
+	if (v4) {
+		const [a, b] = [Number(v4[1]), Number(v4[2])];
+		return (
+			a === 0 || a === 10 || a === 127 || (a === 169 && b === 254) || (a === 172 && b >= 16 && b <= 31) ||
+			(a === 192 && b === 168) || (a === 100 && b >= 64 && b <= 127)
+		);
+	}
+	if (h.includes(':')) return h === '::' || h === '::1' || /^f[cd]/.test(h) || /^fe[89ab]/.test(h) || h.startsWith('::ffff:');
+	return false;
+}
+
 /** «www.Clinic.ru/» → «http://www.clinic.ru», мусор → ''. */
 export function normalizeWebsite(raw: string | null | undefined): string {
 	if (!raw) return '';
@@ -18,6 +38,7 @@ export function normalizeWebsite(raw: string | null | undefined): string {
 		return '';
 	}
 	if (!u.hostname.includes('.')) return '';
+	if (isPrivateHost(u.hostname)) return ''; // сайт из OSM или CSV не должен вести во внутреннюю сеть этого ПК
 	const path = u.pathname === '/' ? '' : u.pathname;
 	return `${u.protocol}//${u.host.toLowerCase()}${path}${u.search}`;
 }
